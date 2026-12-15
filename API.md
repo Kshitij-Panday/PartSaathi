@@ -41,7 +41,7 @@ Each item in `offers`:
   - `give = Math.min(1, (helped + 1.0) / (taken + 1))`
   - `credibility = Math.round((0.7 * reliability + 0.3 * give) * 100) / 100.0`
 - **Platform Fee (`fee_percent`):** Computed for the buyer: `credibility >= 0.7` -> `2%`, `>= 0.45` -> `5%`, else `8%`.
-- **Seeded Sample Sellers (`InMemorySellerRepository`):**
+- **Seeded Sample Sellers (`SellerDataSeeder` / `InMemorySellerRepository`):**
   1. `Factory A` (`factory`, `2` km, stock: `["6205-2RS"]`, initial credibility `0.84`)
   2. `Dealer B` (`dealer`, `4` km, stock: `["6205-2RS", "B-42 BELT"]`, initial credibility `0.84`)
   3. `Factory C` (`factory`, `1` km, stock: `["6205-2RS"]`, initial credibility `0.24`, default buyer when `buyer` is omitted -> `fee_percent: 8`)
@@ -64,7 +64,7 @@ Domain errors are mapped by `GlobalExceptionHandler`:
 ## 1. Create SOS Request
 
 - **Method & URL:** `POST /sos`
-- **Purpose:** Parse part text, match and rank sellers across routes, persist the SOS request in memory, and return wave 1 offers.
+- **Purpose:** Parse part text, match and rank sellers across routes, persist the SOS request in PostgreSQL, and return wave 1 offers.
 - **Required Headers:** `Content-Type: application/json`
 - **Path Parameters:** None
 - **Request Body (`CreateSosRequest`):**

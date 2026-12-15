@@ -6,6 +6,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import sos.Agents;
 import sos.dto.response.OfferReplyResponse;
 import sos.dto.response.OfferSummaryResponse;
@@ -15,6 +16,7 @@ import sos.model.Offer;
 import sos.model.Seller;
 import sos.model.SosRequest;
 import sos.repository.OfferRepository;
+import sos.repository.RequestSellerRepository;
 import sos.repository.SellerRepository;
 import sos.repository.SosRequestRepository;
 
@@ -29,6 +31,7 @@ public class SosService {
   private final SosRequestRepository sosRequestRepository;
   private final SellerRepository sellerRepository;
   private final OfferRepository offerRepository;
+  private final RequestSellerRepository requestSellerRepository;
   private final MatchingService matchingService;
   private final OfferService offerService;
   private final CredibilityService credibilityService;
@@ -38,6 +41,7 @@ public class SosService {
       SosRequestRepository sosRequestRepository,
       SellerRepository sellerRepository,
       OfferRepository offerRepository,
+      RequestSellerRepository requestSellerRepository,
       MatchingService matchingService,
       OfferService offerService,
       CredibilityService credibilityService,
@@ -45,13 +49,15 @@ public class SosService {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
+    this.requestSellerRepository = requestSellerRepository;
     this.matchingService = matchingService;
     this.offerService = offerService;
     this.credibilityService = credibilityService;
     this.agents = agents;
   }
 
-  public synchronized SosResponse createRequest(String text, Integer buyer) {
+  @Transactional
+  public SosResponse createRequest(String text, Integer buyer) {
     if (text == null || text.isBlank()) {
       throw new IllegalStateException("Enter a part");
     }
@@ -67,7 +73,8 @@ public class SosService {
     return buildResponse(saved);
   }
 
-  public synchronized SosResponse getStatus(int requestId) {
+  @Transactional
+  public SosResponse getStatus(int requestId) {
     SosRequest request =
         sosRequestRepository
             .findById(requestId)
@@ -75,12 +82,14 @@ public class SosService {
     return buildResponse(request);
   }
 
-  public synchronized SosResponse replyToRequest(int requestId, int sellerId, boolean yes, double price) {
+  @Transactional
+  public SosResponse replyToRequest(int requestId, int sellerId, boolean yes, double price) {
     offerService.submitReply(requestId, sellerId, yes, price);
     return getStatus(requestId);
   }
 
-  public synchronized SosResponse acceptOffer(int requestId, int sellerId) {
+  @Transactional
+  public SosResponse acceptOffer(int requestId, int sellerId) {
     offerService.acceptOffer(requestId, sellerId);
     return getStatus(requestId);
   }
@@ -88,6 +97,10 @@ public class SosService {
   private SosResponse buildResponse(SosRequest request) {
     long now = System.currentTimeMillis();
     List<Match> pinged = matchingService.getPingedMatches(request, now);
+    if (request.getAcceptedSellerId() == null && !pinged.isEmpty()) {
+      requestSellerRepository.markUnlocked(
+          request.getId(), pinged.stream().map(Match::sellerId).toList());
+    }
 
     Map<Integer, Offer> offersBySeller =
         offerRepository.findByRequestId(request.getId()).stream()

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentSkipListMap;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.Seller;
 import sos.repository.SellerRepository;
@@ -12,6 +13,7 @@ import sos.repository.SellerRepository;
  * Temporary in-memory SellerRepository seeded with the sample sellers.
  */
 @Repository
+@Profile("memory")
 public class InMemorySellerRepository implements SellerRepository {
 
   private final Map<Integer, Seller> sellers = new ConcurrentSkipListMap<>();

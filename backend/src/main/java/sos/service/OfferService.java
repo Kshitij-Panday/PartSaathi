@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import sos.model.Match;
 import sos.model.Offer;
 import sos.model.Seller;
@@ -35,7 +36,8 @@ public class OfferService {
     this.matchingService = matchingService;
   }
 
-  public synchronized void submitReply(int requestId, int sellerId, boolean yes, double price) {
+  @Transactional
+  public void submitReply(int requestId, int sellerId, boolean yes, double price) {
     SosRequest request = findRequestOrThrow(requestId);
     List<Match> pinged = matchingService.getPingedMatches(request, System.currentTimeMillis());
     if (request.getAcceptedSellerId() != null
@@ -45,7 +47,8 @@ public class OfferService {
     offerRepository.save(new Offer(requestId, sellerId, yes, price));
   }
 
-  public synchronized void acceptOffer(int requestId, int sellerId) {
+  @Transactional
+  public void acceptOffer(int requestId, int sellerId) {
     SosRequest request = findRequestOrThrow(requestId);
     Offer offer = offerRepository.findByRequestIdAndSellerId(requestId, sellerId).orElse(null);
     if (request.getAcceptedSellerId() != null || offer == null || !offer.yes()) {

@@ -44,10 +44,10 @@ PartSaathi provides a focused emergency procurement workflow:
 
 | Layer | Technology |
 |---|---|
-| Backend | Java 21, Spring Boot `3.5.6`, Maven (`spring-boot-starter-web`) |
-| Storage (Current) | Thread-safe in-memory repositories (`ConcurrentHashMap`, `ConcurrentSkipListMap`, `AtomicInteger`) |
+| Backend | Java 21, Spring Boot `3.5.6`, Maven (`spring-boot-starter-web`, `spring-boot-starter-data-jpa`) |
+| Storage (Default) | PostgreSQL 16 + Spring Data JPA / Hibernate (`sos.repository.jpa`), with optional `memory` profile (`sos.repository.memory`) |
 | Frontend | React `18.3.1`, Vite `5.4.11`, JavaScript, modular CSS |
-| Containerization | Docker (multi-stage Maven + Eclipse Temurin 21 JRE in `backend/Dockerfile`) |
+| Containerization | Docker (multi-stage Maven + Eclipse Temurin 21 JRE in `backend/Dockerfile`, local PostgreSQL via `docker-compose.yml`) |
 
 ---
 
@@ -58,10 +58,11 @@ flowchart TD
     A["React Frontend (Vite, Port 5173)"] -->|"HTTP / JSON (CORS via FRONTEND_URL)"| B["Spring Boot Controllers (sos.controller)"]
     B --> C["Service Layer (sos.service + Agents)"]
     C --> D["Repository Interfaces (sos.repository)"]
-    D --> E["In-Memory Storage (sos.repository.memory)"]
+    D --> E["PostgreSQL + Spring Data JPA (sos.repository.jpa)"]
+    D -.->|"Optional --spring.profiles.active=memory"| F["In-Memory Storage (sos.repository.memory)"]
 ```
 
-> **Note:** PostgreSQL / Spring Data JPA persistence is planned for a future phase and is **not** yet implemented. Current repositories use temporary in-memory stores that reset when the backend restarts.
+> **Storage Note:** By default, PartSaathi persists all sellers, inventory items, SOS requests, matches, offers, and wave dispatch states in PostgreSQL (`partsaathi` database). For PostgreSQL-free testing, activate the `memory` profile (`--spring.profiles.active=memory`), which explicitly excludes DataSource/JPA auto-configuration in `application-memory.properties`.
 
 ---
 
@@ -70,32 +71,45 @@ flowchart TD
 Root Java package: `sos` (`backend/src/main/java/sos/`)
 
 ```text
+docker-compose.yml                  # Local PostgreSQL 16 service with persistent volume & healthcheck
+.env.example                        # Safe environment variable template (copy to .env)
 backend/
   Dockerfile
   pom.xml
   src/main/resources/
-    application.properties          # server.port=${PORT:8080}
+    application.properties          # PORT, PostgreSQL DataSource & Hibernate ddl-auto config
+    application-memory.properties   # Excludes DataSource/JPA auto-config for "memory" profile
   src/main/java/sos/
     App.java                        # Spring Boot entry point (@SpringBootApplication)
     Agents.java                     # @Component regex part parser (P3 integration boundary)
     controller/
       SosController.java            # REST endpoints & basic input validation
     service/
-      SosService.java               # Orchestrates SOS lifecycle & builds SosResponse
+      SosService.java               # Orchestrates SOS lifecycle & builds SosResponse (@Transactional)
       MatchingService.java          # Route matching, scoring & 30s wave slicing
-      OfferService.java             # Seller reply & offer acceptance + counter updates
+      OfferService.java             # Seller reply & atomic offer acceptance (@Transactional)
       CredibilityService.java       # Credibility score & platform fee tier calculations
     repository/
       SellerRepository.java         # Storage-agnostic seller repository interface
       SosRequestRepository.java     # Storage-agnostic SOS request repository interface
       OfferRepository.java          # Storage-agnostic offer repository interface
-      memory/
-        InMemorySellerRepository.java      # Seeded sample sellers (IDs 1–5)
-        InMemorySosRequestRepository.java  # Sequential ID assignment & request map
-        InMemoryOfferRepository.java       # Keyed by (requestId, sellerId)
+      RequestSellerRepository.java  # Storage-agnostic wave dispatch status contract
+      jpa/
+        JpaConfig.java              # @Profile("!memory") JPA repository & entity scan config
+        SellerDataSeeder.java       # Idempotent startup seeder for the 5 demo sellers
+        JpaSellerRepository.java    # PostgreSQL/JPA adapter for SellerRepository
+        JpaSosRequestRepository.java# PostgreSQL/JPA adapter for SosRequestRepository
+        JpaOfferRepository.java     # PostgreSQL/JPA adapter for OfferRepository
+        JpaRequestSellerRepository.java # PostgreSQL/JPA adapter for RequestSellerRepository
+        entity/                     # Persistent JPA entities (sellers, inventory_items, sos_requests, sos_matches, offers, request_sellers)
+      memory/                       # @Profile("memory") in-memory repositories (runs without PostgreSQL)
+        InMemorySellerRepository.java
+        InMemorySosRequestRepository.java
+        InMemoryOfferRepository.java
+        InMemoryRequestSellerRepository.java
     model/
-      Seller.java                   # Seller domain entity
-      SosRequest.java               # SOS request entity & ranked match queue
+      Seller.java                   # Seller domain model
+      SosRequest.java               # SOS request domain model & ranked match queue
       Offer.java                    # Seller reply record (requestId, sellerId, yes, price)
       Match.java                    # Candidate match record (sellerId, route, score)
     dto/
@@ -115,8 +129,8 @@ backend/
 
 ### Layer Responsibilities
 - **Controller Layer (`sos.controller`):** Accepts HTTP requests, validates incoming fields (`text` non-blank), delegates to `SosService`, and returns DTO responses without business logic.
-- **Service Layer (`sos.service`):** Contains all matching, wave timing, credibility scoring, fee tiering, offer validation, and workflow orchestration.
-- **Repository Layer (`sos.repository`, `sos.repository.memory`):** Exposes storage-agnostic interfaces backed by temporary in-memory implementations so PostgreSQL/JPA adapters can replace them without changing service logic.
+- **Service Layer (`sos.service`):** Contains all matching, wave timing, credibility scoring, fee tiering, offer validation, transactional boundaries (`@Transactional`), and workflow orchestration, remaining independent of JPA and `EntityManager`.
+- **Repository Layer (`sos.repository`, `sos.repository.jpa`, `sos.repository.memory`):** Exposes storage-agnostic interfaces backed by PostgreSQL/Spring Data JPA adapters by default, or in-memory adapters under `--spring.profiles.active=memory`.
 - **Model Layer (`sos.model`):** Core domain entities and value records.
 - **DTO Layer (`sos.dto`):** Separates external JSON contracts from internal domain objects.
 - **Configuration Layer (`sos.config`):** Configures CORS allowed origins from environment configuration.
@@ -177,13 +191,39 @@ npm -v           # Expected: npm
 git --version    # Expected: Git
 ```
 
+### Start Local PostgreSQL (Docker Desktop)
+Copy `.env.example` to `.env` (never commit `.env` with real secrets), then start PostgreSQL from the repository root:
+```powershell
+Copy-Item .env.example .env
+docker compose up -d postgres
+```
+
+Useful PostgreSQL container commands:
+```powershell
+docker compose logs postgres   # View PostgreSQL startup and query logs
+docker compose down            # Stop container while preserving data volume
+```
+
+> **Important:** Do **not** run `docker compose down -v` when normal development data should be retained, because `-v` removes the persistent Docker volume (`partsaathi_pgdata`).
+
 ### Run Backend (Terminal 1)
+With PostgreSQL running (default JPA profile):
 ```powershell
 cd backend
 mvn clean compile
 mvn spring-boot:run
 ```
+Or, to run without PostgreSQL using the temporary in-memory profile:
+```powershell
+cd backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=memory"
+```
 Backend starts at `http://localhost:8080`.
+
+#### Schema Management Note
+- Local development and initial deployment use `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` (non-destructive; never `create` or `create-drop`).
+- `ddl-auto=update` is **not** a replacement for versioned database migrations (e.g., Flyway or Liquibase) for long-term schema evolution.
+- Set `SPRING_JPA_DDL_AUTO=validate` in production **only after** the production schema has been initialized.
 
 ### Run Frontend (Terminal 2)
 ```powershell
@@ -205,6 +245,14 @@ npm run build
 
 | Variable | Side | Default | Purpose |
 |---|---|---|---|
+| `POSTGRES_DB` | Docker / DB | `partsaathi` | PostgreSQL database name in `docker-compose.yml` |
+| `POSTGRES_USER` | Docker / DB | `partsaathi` | PostgreSQL username in `docker-compose.yml` |
+| `POSTGRES_PASSWORD` | Docker / DB | `change_me_local` | PostgreSQL password (override in `.env`; never commit secrets) |
+| `POSTGRES_PORT` | Docker / DB | `5432` | Host port mapped to PostgreSQL container port `5432` |
+| `SPRING_DATASOURCE_URL` | Backend | `jdbc:postgresql://localhost:5432/partsaathi` | JDBC URL for PostgreSQL (`application.properties`) |
+| `SPRING_DATASOURCE_USERNAME` | Backend | `partsaathi` | Database username (`application.properties`) |
+| `SPRING_DATASOURCE_PASSWORD` | Backend | `change_me_local` | Database password (`application.properties`) |
+| `SPRING_JPA_DDL_AUTO` | Backend | `update` | Hibernate schema mode (`update` for dev/initial setup; `validate` after prod schema init) |
 | `PORT` | Backend | `8080` | HTTP server port (`application.properties`) |
 | `FRONTEND_URL` | Backend | `http://localhost:5173` | Allowed CORS origin in `WebConfig.java` (set to Vercel URL without trailing slash in production) |
 | `VITE_API` | Frontend | `http://localhost:8080` | Base URL for backend API requests in `apiClient.js` (public build-time variable; never store secrets in `VITE_*`) |
@@ -224,13 +272,12 @@ npm run build
 
 ## Current Limitations
 
-- **In-memory data only:** All SOS requests, offers, and updated seller counters are lost when the backend restarts.
 - **No seller authentication or inbox endpoint:** The Seller Console is a demo-only screen requiring an SOS request ID.
 - **No historical request listing endpoint:** Only individual requests can be fetched via `GET /sos/{id}`.
-- **Unimplemented integrations:** PostgreSQL/JPA, Gemini AI text/photo parsing, WhatsApp Cloud API messaging, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
+- **Unimplemented integrations:** Gemini AI text/photo parsing, WhatsApp Cloud API messaging, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
 
 ## Planned Future Improvements
 
-- **Phase 1 (Persistence):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, and `OfferRepository`.
+- **Phase 1 (Persistence - Implemented):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, `OfferRepository`, and `RequestSellerRepository`, with `memory` profile preserved for PostgreSQL-free runs.
 - **Phase 2 (Messaging & AI):** Gemini-assisted part extraction/photo label reading and WhatsApp Cloud API seller notifications (retaining the in-app Seller Console and regex parser as fallbacks).
 - **Phase 3 (Fulfillment & Trust):** Backup Circle priority matching, simulated payment protection states, simulated rider tracking with 4-digit OTP closure, listings/rent-in, and demand trends.

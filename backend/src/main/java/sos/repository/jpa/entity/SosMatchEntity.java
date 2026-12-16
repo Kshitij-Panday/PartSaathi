@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
 
 /**
  * JPA entity representing a ranked candidate seller match for an SOS request.
@@ -35,6 +36,9 @@ public class SosMatchEntity {
   @JoinColumn(name = "seller_id", nullable = false)
   private SellerEntity seller;
 
+  @Column(name = "inventory_item_id")
+  private Integer inventoryItemId;
+
   @Column(nullable = false, length = 30)
   private String route;
 
@@ -50,6 +54,33 @@ public class SosMatchEntity {
   @Column(name = "wave_order", nullable = false)
   private int waveOrder;
 
+  @Column(name = "matched_part_number", length = 80)
+  private String matchedPartNumber;
+
+  @Column(name = "compatibility_classification", length = 40)
+  private String compatibilityClassification;
+
+  @Column(
+      name = "approval_required",
+      nullable = false,
+      columnDefinition = "boolean not null default false")
+  private boolean approvalRequired = false;
+
+  @Column(name = "technician_decision", length = 20)
+  private String technicianDecision;
+
+  @Column(name = "decision_notes", length = 500)
+  private String decisionNotes;
+
+  @Column(name = "decided_at")
+  private Instant decidedAt;
+
+  @Column(
+      name = "stock_reserved",
+      nullable = false,
+      columnDefinition = "boolean not null default false")
+  private boolean stockReserved = false;
+
   protected SosMatchEntity() {}
 
   public SosMatchEntity(
@@ -60,13 +91,55 @@ public class SosMatchEntity {
       int distanceKm,
       int rankOrder,
       int waveOrder) {
+    this(
+        sosRequest,
+        seller,
+        null,
+        route,
+        score,
+        distanceKm,
+        rankOrder,
+        waveOrder,
+        null,
+        null,
+        false,
+        null,
+        null,
+        null,
+        false);
+  }
+
+  public SosMatchEntity(
+      SosRequestEntity sosRequest,
+      SellerEntity seller,
+      Integer inventoryItemId,
+      String route,
+      double score,
+      int distanceKm,
+      int rankOrder,
+      int waveOrder,
+      String matchedPartNumber,
+      String compatibilityClassification,
+      boolean approvalRequired,
+      String technicianDecision,
+      String decisionNotes,
+      Instant decidedAt,
+      boolean stockReserved) {
     this.sosRequest = sosRequest;
     this.seller = seller;
+    this.inventoryItemId = inventoryItemId;
     this.route = route;
     this.score = score;
     this.distanceKm = distanceKm;
     this.rankOrder = rankOrder;
     this.waveOrder = waveOrder;
+    this.matchedPartNumber = matchedPartNumber;
+    this.compatibilityClassification = compatibilityClassification;
+    this.approvalRequired = approvalRequired;
+    this.technicianDecision = technicianDecision;
+    this.decisionNotes = decisionNotes;
+    this.decidedAt = decidedAt;
+    this.stockReserved = stockReserved;
   }
 
   public Integer getId() {
@@ -79,6 +152,14 @@ public class SosMatchEntity {
 
   public SellerEntity getSeller() {
     return seller;
+  }
+
+  public Integer getInventoryItemId() {
+    return inventoryItemId;
+  }
+
+  public void setInventoryItemId(Integer inventoryItemId) {
+    this.inventoryItemId = inventoryItemId;
   }
 
   public String getRoute() {
@@ -99,5 +180,53 @@ public class SosMatchEntity {
 
   public int getWaveOrder() {
     return waveOrder;
+  }
+
+  public void setWaveOrder(int waveOrder) {
+    this.waveOrder = waveOrder;
+  }
+
+  public String getMatchedPartNumber() {
+    return matchedPartNumber;
+  }
+
+  public String getCompatibilityClassification() {
+    return compatibilityClassification;
+  }
+
+  public boolean isApprovalRequired() {
+    return approvalRequired;
+  }
+
+  public String getTechnicianDecision() {
+    return technicianDecision;
+  }
+
+  public void setTechnicianDecision(String technicianDecision) {
+    this.technicianDecision = technicianDecision;
+  }
+
+  public String getDecisionNotes() {
+    return decisionNotes;
+  }
+
+  public void setDecisionNotes(String decisionNotes) {
+    this.decisionNotes = decisionNotes;
+  }
+
+  public Instant getDecidedAt() {
+    return decidedAt;
+  }
+
+  public void setDecidedAt(Instant decidedAt) {
+    this.decidedAt = decidedAt;
+  }
+
+  public boolean isStockReserved() {
+    return stockReserved;
+  }
+
+  public void setStockReserved(boolean stockReserved) {
+    this.stockReserved = stockReserved;
   }
 }

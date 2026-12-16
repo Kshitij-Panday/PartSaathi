@@ -1,3 +1,4 @@
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
 import { API_BASE_URL } from "../../services/apiClient.js";
 import Button from "../common/Button.jsx";
 import { MenuIcon, SosBoltIcon } from "../common/Icons.jsx";
@@ -29,9 +30,11 @@ export default function Topbar({
       </div>
 
       <div className="topbar-right">
-        <span className="api-pill mono" title="Configured backend API base URL">
-          {API_BASE_URL}
-        </span>
+        {!IS_JUDGE_MODE && API_BASE_URL && (
+          <span className="api-pill mono" title="Configured backend API base URL">
+            {API_BASE_URL}
+          </span>
+        )}
 
         {activeRequest && (
           <button

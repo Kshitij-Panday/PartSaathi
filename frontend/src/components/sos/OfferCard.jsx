@@ -1,21 +1,18 @@
+import { resolveOfferRouteDisplay } from "../../utils/routeLabel.js";
 import Button from "../common/Button.jsx";
 import { CheckCircleIcon, MapPinIcon, ShieldIcon } from "../common/Icons.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 
-const ROUTE_META = {
-  exact: { label: "Exact Part Match", badge: "exact", cardClass: "route-exact" },
-  equivalent: { label: "Equivalent Part", badge: "equivalent", cardClass: "route-equivalent" },
-  repair: { label: "Repair Shop", badge: "repair", cardClass: "route-repair" },
-};
-
-export default function OfferCard({ offer, requestAccepted, submitting, onRequestAccept }) {
+export default function OfferCard({
+  offer,
+  alternativeMatch,
+  requestAccepted,
+  submitting,
+  onRequestAccept,
+}) {
   const isThisAccepted = requestAccepted === offer.seller;
   const isClosed = requestAccepted != null;
-  const routeInfo = ROUTE_META[offer.route] || {
-    label: offer.route,
-    badge: "neutral",
-    cardClass: "",
-  };
+  const routeInfo = resolveOfferRouteDisplay(offer, alternativeMatch);
 
   let replyBadge = <StatusBadge variant="neutral">Waiting for reply</StatusBadge>;
   if (offer.reply) {
@@ -41,8 +38,13 @@ export default function OfferCard({ offer, requestAccepted, submitting, onReques
               </StatusBadge>
             )}
           </div>
-          <div style={{ marginTop: "6px" }}>
+          <div className="row" style={{ marginTop: "6px", gap: "6px" }}>
             <StatusBadge variant={routeInfo.badge}>{routeInfo.label}</StatusBadge>
+            {alternativeMatch?.matchedPartNumber && (
+              <span className="badge badge-neutral mono" style={{ fontSize: "11px" }}>
+                {alternativeMatch.matchedPartNumber}
+              </span>
+            )}
           </div>
         </div>
         {replyBadge}
@@ -58,7 +60,7 @@ export default function OfferCard({ offer, requestAccepted, submitting, onReques
           Credibility: <strong>{offer.credibility}</strong>
         </span>
         <span className="offer-meta-item tabular" style={{ color: "var(--text-muted)" }}>
-          Seller ID #{offer.seller}
+          Supplier ID #{offer.seller}
         </span>
       </div>
 

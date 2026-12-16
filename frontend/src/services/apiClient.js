@@ -1,4 +1,7 @@
-export const API_BASE_URL = (import.meta.env.VITE_API || "http://localhost:8080").replace(/\/+$/, "");
+import { IS_JUDGE_MODE } from "../config/appMode.js";
+
+const DEFAULT_API_BASE = import.meta.env.VITE_APP_MODE === "judge" ? "" : "http://localhost:8080";
+export const API_BASE_URL = (import.meta.env.VITE_API || DEFAULT_API_BASE).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(message, { status = 0, payload = null, isNetworkError = false } = {}) {
@@ -27,10 +30,10 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
   try {
     response = await fetch(url, options);
   } catch {
-    throw new ApiError(
-      `Unable to reach PartSaathi backend at ${API_BASE_URL}. Confirm the Spring Boot server is running.`,
-      { status: 0, isNetworkError: true }
-    );
+    const msg = IS_JUDGE_MODE
+      ? "Unable to reach PartSaathi service. Please try again in a moment."
+      : `Unable to reach PartSaathi backend at ${API_BASE_URL}. Confirm the Spring Boot server is running.`;
+    throw new ApiError(msg, { status: 0, isNetworkError: true });
   }
 
   const rawText = await response.text();

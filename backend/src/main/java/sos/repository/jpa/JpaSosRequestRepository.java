@@ -80,6 +80,7 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         sellerRepository.findAllById(sellerIds).stream()
             .collect(Collectors.toMap(SellerEntity::getId, Function.identity()));
 
+    int eligibleCount = 0;
     for (int i = 0; i < request.getQueue().size(); i++) {
       Match match = request.getQueue().get(i);
       SellerEntity matchedSeller = sellersById.get(match.sellerId());
@@ -87,24 +88,37 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         throw new NoSuchElementException("Seller not found");
       }
       int rankOrder = i + 1;
-      int waveOrder = (i / WAVE_SIZE) + 1;
+      int waveOrder = match.isDispatchEligible() ? ((eligibleCount++ / WAVE_SIZE) + 1) : 1;
       entity
           .getMatches()
           .add(
               new SosMatchEntity(
                   entity,
                   matchedSeller,
+                  match.inventoryItemId(),
                   match.route(),
                   match.score(),
                   matchedSeller.getKm(),
                   rankOrder,
-                  waveOrder));
+                  waveOrder,
+                  match.matchedPartNumber(),
+                  match.compatibilityClassification(),
+                  match.approvalRequired(),
+                  match.technicianDecision(),
+                  match.decisionNotes(),
+                  match.decidedAt(),
+                  match.stockReserved()));
     }
 
     SosRequestEntity saved = sosRequestRepository.save(entity);
 
-    List<RequestSellerEntity> dispatchRecords = new ArrayList<>(saved.getMatches().size());
+    // Only dispatch-eligible matches enter request_sellers; pending potential alternatives wait for technician approval.
+    List<RequestSellerEntity> dispatchRecords = new ArrayList<>();
     for (SosMatchEntity matchEntity : saved.getMatches()) {
+      if (matchEntity.isApprovalRequired()
+          && !"APPROVE".equals(matchEntity.getTechnicianDecision())) {
+        continue;
+      }
       String dispatchStatus =
           matchEntity.getWaveOrder() == 1
               ? RequestSellerEntity.DISPATCH_UNLOCKED
@@ -118,7 +132,9 @@ public class JpaSosRequestRepository implements SosRequestRepository {
               null,
               RequestSellerEntity.RESPONSE_PENDING));
     }
-    requestSellerRepository.saveAll(dispatchRecords);
+    if (!dispatchRecords.isEmpty()) {
+      requestSellerRepository.saveAll(dispatchRecords);
+    }
 
     request.setId(saved.getId());
     return toDomain(saved);
@@ -146,9 +162,7 @@ public class JpaSosRequestRepository implements SosRequestRepository {
 
   private SosRequest toDomain(SosRequestEntity entity) {
     List<Match> queue =
-        entity.getMatches().stream()
-            .map(m -> new Match(m.getSeller().getId(), m.getRoute(), m.getScore()))
-            .toList();
+        entity.getMatches().stream().map(JpaSosRequestRepository::toMatchDomain).toList();
     Integer acceptedSellerId =
         entity.getAcceptedSeller() == null ? null : entity.getAcceptedSeller().getId();
     return new SosRequest(
@@ -158,5 +172,21 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         entity.getCreatedAt().toEpochMilli(),
         acceptedSellerId,
         queue);
+  }
+
+  static Match toMatchDomain(SosMatchEntity m) {
+    return new Match(
+        m.getId(),
+        m.getSeller().getId(),
+        m.getInventoryItemId(),
+        m.getRoute(),
+        m.getScore(),
+        m.getMatchedPartNumber(),
+        m.getCompatibilityClassification(),
+        m.isApprovalRequired(),
+        m.getTechnicianDecision(),
+        m.getDecisionNotes(),
+        m.getDecidedAt(),
+        m.isStockReserved());
   }
 }

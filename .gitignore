@@ -36,3 +36,5 @@ Thumbs.db
 # All environment variants
 .env.*
 !.env.example
+
+/backup/

@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
+import { resolveOfferRouteDisplay } from "../../utils/routeLabel.js";
 import Button from "../common/Button.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 
 export default function SellerReplyCard({
   requestId,
   offers,
+  altBySeller = {},
   requestClosed,
   submitting,
   onSubmitReply,
@@ -33,7 +36,7 @@ export default function SellerReplyCard({
     if (submitting || requestClosed) return;
 
     if (!selectedSeller) {
-      setLocalError("Select a pinged seller from the loaded SOS request.");
+      setLocalError("Select a matched supplier from the loaded SOS request.");
       return;
     }
     if (yes && (!price || Number(price) <= 0 || !Number.isFinite(Number(price)))) {
@@ -53,10 +56,12 @@ export default function SellerReplyCard({
     <form className="card stack" onSubmit={handleSubmit}>
       <div className="row-between">
         <div>
-          <h3 className="card-title">Submit Seller Response</h3>
-          <p className="card-subtitle">
-            Posts directly to <code className="mono">POST /sos/{requestId}/reply</code>
-          </p>
+          <h3 className="card-title">Submit Supplier Response</h3>
+          {!IS_JUDGE_MODE && (
+            <p className="card-subtitle">
+              Posts directly to <code className="mono">POST /sos/{requestId}/reply</code>
+            </p>
+          )}
         </div>
         {requestClosed && <StatusBadge variant="accepted">Request Closed (Accepted)</StatusBadge>}
       </div>
@@ -70,7 +75,7 @@ export default function SellerReplyCard({
       <div className="grid-2">
         <div className="field">
           <label className="field-label" htmlFor="console-seller-select">
-            Pinged Seller (from GET /sos/{requestId})
+            {IS_JUDGE_MODE ? "Matched Supplier" : `Pinged Supplier (SOS #${requestId})`}
           </label>
           <select
             id="console-seller-select"
@@ -79,11 +84,14 @@ export default function SellerReplyCard({
             onChange={(e) => setSelectedSeller(e.target.value)}
             disabled={submitting || requestClosed || offers.length === 0}
           >
-            {offers.map((offer) => (
-              <option key={offer.seller} value={offer.seller}>
-                {offer.name} (ID #{offer.seller} · {offer.route} · {offer.km} km)
-              </option>
-            ))}
+            {offers.map((offer) => {
+              const routeInfo = resolveOfferRouteDisplay(offer, altBySeller[offer.seller]);
+              return (
+                <option key={offer.seller} value={offer.seller}>
+                  {offer.name} (ID #{offer.seller} · {routeInfo.label} · {offer.km} km)
+                </option>
+              );
+            })}
           </select>
           {currentOffer && (
             <span className="field-hint">

@@ -1,20 +1,28 @@
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
 import {
   ActivityIcon,
   BrandIcon,
   CloseIcon,
   DashboardIcon,
+  PackageIcon,
+  SearchIcon,
   SosBoltIcon,
   StoreIcon,
   TerminalIcon,
 } from "../common/Icons.jsx";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { id: "new-sos", label: "Raise Emergency SOS", icon: SosBoltIcon, sos: true },
   { id: "dashboard", label: "Overview Dashboard", icon: DashboardIcon },
   { id: "active", label: "Active SOS Workspace", icon: ActivityIcon },
-  { id: "seller-console", label: "Demo Seller Console", icon: StoreIcon },
-  { id: "api-testing", label: "API Testing", icon: TerminalIcon },
+  { id: "inventory", label: "Supplier Inventory Workspace", icon: PackageIcon },
+  { id: "inventory-search", label: "Part & Alternative Search", icon: SearchIcon },
+  { id: "seller-console", label: "Supplier Response Workspace", icon: StoreIcon },
 ];
+
+const NAV_ITEMS = IS_JUDGE_MODE
+  ? BASE_NAV_ITEMS
+  : [...BASE_NAV_ITEMS, { id: "api-testing", label: "API Testing", icon: TerminalIcon }];
 
 export default function Sidebar({
   currentPage,
@@ -86,16 +94,25 @@ export default function Sidebar({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-meta-row">
-            <span>
-              <span className={`conn-dot ${connClass}`} />
-              {connLabel}
-            </span>
-          </div>
-          <div className="sidebar-meta-row" style={{ fontSize: "11px" }}>
-            <span>Session Storage</span>
-            <span>In-Memory Backend</span>
-          </div>
+          {IS_JUDGE_MODE ? (
+            <div className="sidebar-meta-row" style={{ fontSize: "11px" }}>
+              <span>Evaluation Environment</span>
+              <span>Sample Data</span>
+            </div>
+          ) : (
+            <>
+              <div className="sidebar-meta-row">
+                <span>
+                  <span className={`conn-dot ${connClass}`} />
+                  {connLabel}
+                </span>
+              </div>
+              <div className="sidebar-meta-row" style={{ fontSize: "11px" }}>
+                <span>Storage</span>
+                <span>PostgreSQL / JPA</span>
+              </div>
+            </>
+          )}
         </div>
       </aside>
     </>

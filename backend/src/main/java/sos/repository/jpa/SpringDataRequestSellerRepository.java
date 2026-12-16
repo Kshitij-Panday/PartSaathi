@@ -1,6 +1,7 @@
 package sos.repository.jpa;
 
 import java.util.Collection;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +12,8 @@ import sos.repository.jpa.entity.RequestSellerEntity;
  * Spring Data JPA repository for RequestSellerEntity.
  */
 interface SpringDataRequestSellerRepository extends JpaRepository<RequestSellerEntity, Integer> {
+
+  Optional<RequestSellerEntity> findBySosRequestIdAndSellerId(int requestId, int sellerId);
 
   @Modifying
   @Query(

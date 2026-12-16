@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
+import { getSosAlternatives } from "../../services/inventoryApi.js";
+import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../../utils/routeLabel.js";
 import Button from "../common/Button.jsx";
 import EmptyState from "../common/EmptyState.jsx";
 import ErrorMessage from "../common/ErrorMessage.jsx";
@@ -9,6 +12,7 @@ import SellerReplyCard from "./SellerReplyCard.jsx";
 
 export default function SellerConsole({
   activeRequest,
+  activeAlternatives,
   sessionRequests,
   loading,
   submitting,
@@ -21,14 +25,18 @@ export default function SellerConsole({
     activeRequest?.id ? String(activeRequest.id) : "1"
   );
   const [loadedRequest, setLoadedRequest] = useState(activeRequest || null);
+  const [loadedAlternatives, setLoadedAlternatives] = useState(activeAlternatives || null);
   const [feedback, setFeedback] = useState("");
 
   useEffect(() => {
     if (activeRequest && (!loadedRequest || loadedRequest.id === activeRequest.id)) {
       setLoadedRequest(activeRequest);
       setRequestIdInput(String(activeRequest.id));
+      if (activeAlternatives && activeAlternatives.sosId === activeRequest.id) {
+        setLoadedAlternatives(activeAlternatives);
+      }
     }
-  }, [activeRequest, loadedRequest]);
+  }, [activeRequest, activeAlternatives, loadedRequest]);
 
   async function handleLoad(idToLoad) {
     setFeedback("");
@@ -37,6 +45,12 @@ export default function SellerConsole({
       const sos = await onLoadRequest(idToLoad);
       setLoadedRequest(sos);
       setRequestIdInput(String(sos.id));
+      try {
+        const altRes = await getSosAlternatives(sos.id);
+        setLoadedAlternatives(altRes.data);
+      } catch {
+        setLoadedAlternatives(null);
+      }
     } catch {
       // Error surfaced via ErrorMessage.
     }
@@ -48,7 +62,7 @@ export default function SellerConsole({
       const updated = await onSubmitReply(id, payload);
       setLoadedRequest(updated);
       setFeedback(
-        `Reply recorded for SOS #${updated.id}: Seller #${payload.seller} replied ${
+        `Reply recorded for SOS #${updated.id}: Supplier #${payload.seller} replied ${
           payload.yes ? `Yes (₹${payload.price})` : "No"
         }.`
       );
@@ -57,29 +71,40 @@ export default function SellerConsole({
     }
   }
 
+  const altBySeller = indexAlternativesBySeller(loadedAlternatives);
+
   return (
     <div className="stack">
-      <div className="alert alert-warning">
-        <div className="row" style={{ gap: "10px" }}>
-          <AlertIcon size={18} />
-          <div>
-            <div className="row" style={{ gap: "8px", marginBottom: "2px" }}>
-              <strong>DEMO SELLER CONSOLE</strong>
-              <StatusBadge variant="demo">Demo / Development Only</StatusBadge>
+      {!IS_JUDGE_MODE && (
+        <div className="alert alert-warning">
+          <div className="row" style={{ gap: "10px" }}>
+            <AlertIcon size={18} />
+            <div>
+              <div className="row" style={{ gap: "8px", marginBottom: "2px" }}>
+                <strong>SUPPLIER RESPONSE WORKSPACE</strong>
+                <StatusBadge variant="demo">Demo / Development Only</StatusBadge>
+              </div>
+              <span>
+                Supplier authentication and supplier-specific inbox APIs are not implemented. Load an existing SOS request ID below to submit supplier quotes.
+              </span>
             </div>
-            <span>
-              Seller authentication and seller-specific inbox APIs are not yet implemented on the backend. Load any existing SOS request ID below to view its pinged offers and submit a seller reply.
-            </span>
           </div>
         </div>
-      </div>
+      )}
 
       <section className="card stack">
         <div className="row-between">
           <div>
             <h2 className="card-title">Load SOS Request</h2>
             <p className="card-subtitle">
-              Fetches live request state and pinged sellers from <code className="mono">GET /sos/&#123;id&#125;</code>.
+              {IS_JUDGE_MODE ? (
+                "Load an active SOS request to inspect matched suppliers and submit a quotation."
+              ) : (
+                <>
+                  Fetches live request state and pinged suppliers from{" "}
+                  <code className="mono">GET /sos/&#123;id&#125;</code>.
+                </>
+              )}
             </p>
           </div>
           {sessionRequests.length > 0 && (
@@ -142,7 +167,7 @@ export default function SellerConsole({
         <EmptyState
           icon={<StoreIcon size={20} />}
           title="No SOS request loaded"
-          description="Enter an existing SOS request ID above (or raise an SOS first) to view pinged sellers and submit a reply."
+          description="Enter an existing SOS request ID above (or raise an SOS first) to view matched suppliers and submit a reply."
         />
       ) : (
         <>
@@ -154,7 +179,7 @@ export default function SellerConsole({
                 </h3>
                 <StatusBadge variant={loadedRequest.accepted != null ? "accepted" : "active"}>
                   {loadedRequest.accepted != null
-                    ? `Accepted (Seller #${loadedRequest.accepted})`
+                    ? `Accepted (Supplier #${loadedRequest.accepted})`
                     : "Open for Replies"}
                 </StatusBadge>
               </div>
@@ -167,36 +192,42 @@ export default function SellerConsole({
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Seller</th>
-                    <th>Route</th>
+                    <th>Supplier</th>
+                    <th>Match Classification</th>
                     <th>Distance</th>
                     <th>Credibility</th>
                     <th>Current Reply</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {loadedRequest.offers.map((offer) => (
-                    <tr key={offer.seller}>
-                      <td>
-                        <strong>{offer.name}</strong>{" "}
-                        <span style={{ color: "var(--text-muted)" }}>(#{offer.seller})</span>
-                      </td>
-                      <td>
-                        <StatusBadge variant={offer.route}>{offer.route}</StatusBadge>
-                      </td>
-                      <td className="tabular">{offer.km} km</td>
-                      <td className="tabular">{offer.credibility}</td>
-                      <td>
-                        {!offer.reply ? (
-                          <StatusBadge variant="neutral">Waiting</StatusBadge>
-                        ) : offer.reply.yes ? (
-                          <StatusBadge variant="yes">Yes · ₹{offer.reply.price}</StatusBadge>
-                        ) : (
-                          <StatusBadge variant="no">No</StatusBadge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {loadedRequest.offers.map((offer) => {
+                    const routeInfo = resolveOfferRouteDisplay(
+                      offer,
+                      altBySeller[offer.seller]
+                    );
+                    return (
+                      <tr key={offer.seller}>
+                        <td>
+                          <strong>{offer.name}</strong>{" "}
+                          <span style={{ color: "var(--text-muted)" }}>(#{offer.seller})</span>
+                        </td>
+                        <td>
+                          <StatusBadge variant={routeInfo.badge}>{routeInfo.label}</StatusBadge>
+                        </td>
+                        <td className="tabular">{offer.km} km</td>
+                        <td className="tabular">{offer.credibility}</td>
+                        <td>
+                          {!offer.reply ? (
+                            <StatusBadge variant="neutral">Waiting</StatusBadge>
+                          ) : offer.reply.yes ? (
+                            <StatusBadge variant="yes">Yes · ₹{offer.reply.price}</StatusBadge>
+                          ) : (
+                            <StatusBadge variant="no">No</StatusBadge>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -205,6 +236,7 @@ export default function SellerConsole({
           <SellerReplyCard
             requestId={loadedRequest.id}
             offers={loadedRequest.offers}
+            altBySeller={altBySeller}
             requestClosed={loadedRequest.accepted != null}
             submitting={submitting}
             onSubmitReply={handleReply}

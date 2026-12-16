@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import EmptyState from "../components/common/EmptyState.jsx";
@@ -6,12 +6,19 @@ import ErrorMessage from "../components/common/ErrorMessage.jsx";
 import { ActivityIcon, CheckCircleIcon, CloseIcon, RefreshIcon, SosBoltIcon } from "../components/common/Icons.jsx";
 import LoadingSpinner from "../components/common/LoadingSpinner.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
+import AlternativeComparison from "../components/inventory/AlternativeComparison.jsx";
 import OfferList from "../components/sos/OfferList.jsx";
 import RequestTimeline from "../components/sos/RequestTimeline.jsx";
 import SosRequestCard from "../components/sos/SosRequestCard.jsx";
+import {
+  getSosAlternatives,
+  submitTechnicianDecision,
+} from "../services/inventoryApi.js";
+import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../utils/routeLabel.js";
 
 export default function ActiveRequest({
   activeRequest,
+  activeAlternatives,
   loading,
   submitting,
   error,
@@ -26,11 +33,40 @@ export default function ActiveRequest({
 }) {
   const [lookupId, setLookupId] = useState("");
   const [pendingAcceptOffer, setPendingAcceptOffer] = useState(null);
+  const [sosAlternatives, setSosAlternatives] = useState(activeAlternatives || null);
+  const [decisionSubmitting, setDecisionSubmitting] = useState(false);
+  const [decisionFeedback, setDecisionFeedback] = useState("");
+  const [decisionError, setDecisionError] = useState("");
+
+  useEffect(() => {
+    if (activeAlternatives && activeAlternatives.sosId === activeRequest?.id) {
+      setSosAlternatives(activeAlternatives);
+    }
+  }, [activeAlternatives, activeRequest?.id]);
+
+  const loadAlternatives = useCallback(async (sosId) => {
+    if (!sosId) {
+      setSosAlternatives(null);
+      return;
+    }
+    try {
+      const res = await getSosAlternatives(sosId);
+      setSosAlternatives(res.data);
+    } catch {
+      // Non-blocking fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAlternatives(activeRequest?.id);
+  }, [activeRequest?.id, activeRequest?.accepted, loadAlternatives]);
 
   async function handleLookup(event) {
     event.preventDefault();
     if (!lookupId) return;
     if (onClearError) onClearError();
+    setDecisionFeedback("");
+    setDecisionError("");
     try {
       await onRefresh(Number(lookupId));
       setLookupId("");
@@ -49,7 +85,37 @@ export default function ActiveRequest({
     }
   }
 
+  async function handleDecideAlternative(matchId, decision, notes) {
+    if (!activeRequest) return;
+    setDecisionSubmitting(true);
+    setDecisionError("");
+    setDecisionFeedback("");
+    try {
+      const res = await submitTechnicianDecision(activeRequest.id, matchId, {
+        decision,
+        notes,
+      });
+      const label =
+        res.data.technicianDecision === "APPROVE"
+          ? "Technician-Approved Potential Alternative"
+          : "Technician Rejected";
+      setDecisionFeedback(
+        `${label} recorded for ${res.data.matchedPartNumber} (${res.data.sellerName}).`
+      );
+      await loadAlternatives(activeRequest.id);
+      await onRefresh(activeRequest.id, { silent: true });
+    } catch (err) {
+      setDecisionError(err?.message || "Failed to record technician decision.");
+    } finally {
+      setDecisionSubmitting(false);
+    }
+  }
+
   const isClosed = activeRequest?.accepted != null;
+  const altBySeller = indexAlternativesBySeller(sosAlternatives);
+  const pendingOfferRoute = pendingAcceptOffer
+    ? resolveOfferRouteDisplay(pendingAcceptOffer, altBySeller[pendingAcceptOffer.seller])
+    : null;
 
   return (
     <div className="stack">
@@ -137,7 +203,7 @@ export default function ActiveRequest({
         <EmptyState
           icon={<ActivityIcon size={22} />}
           title="No SOS Request Selected"
-          description="Raise a new emergency SOS request or enter an existing request ID above to monitor seller waves and accept quotes."
+          description="Raise a new emergency SOS request or enter an existing request ID above to monitor supplier waves and accept quotes."
           action={
             <Button variant="sos" onClick={() => onNavigate("new-sos")}>
               <SosBoltIcon size={16} />
@@ -147,14 +213,31 @@ export default function ActiveRequest({
         />
       ) : (
         <>
-          <SosRequestCard request={activeRequest} />
+          <SosRequestCard request={activeRequest} alternatives={sosAlternatives} />
           <RequestTimeline request={activeRequest} />
           <OfferList
             request={activeRequest}
+            alternatives={sosAlternatives}
             submitting={submitting}
             onRequestAccept={(offer) => setPendingAcceptOffer(offer)}
             onOpenSellerConsole={() => onNavigate("seller-console")}
           />
+
+          <ErrorMessage message={decisionError} onDismiss={() => setDecisionError("")} />
+          {decisionFeedback && (
+            <div className="alert alert-success" role="status">
+              <span>{decisionFeedback}</span>
+            </div>
+          )}
+          {sosAlternatives && sosAlternatives.matches.length > 0 && (
+            <AlternativeComparison
+              requestedPart={sosAlternatives.requestedPart}
+              sosMatches={sosAlternatives.matches}
+              sosClosed={isClosed}
+              submitting={decisionSubmitting}
+              onDecideMatch={handleDecideAlternative}
+            />
+          )}
         </>
       )}
 
@@ -163,7 +246,7 @@ export default function ActiveRequest({
         title="Confirm Offer Acceptance"
         description={
           pendingAcceptOffer && activeRequest
-            ? `Accept ${pendingAcceptOffer.name} (${pendingAcceptOffer.route}, ${pendingAcceptOffer.km} km) at ₹${pendingAcceptOffer.reply?.price} for SOS #${activeRequest.id}? This closes the SOS request and updates seller & buyer credibility scores.`
+            ? `Accept ${pendingAcceptOffer.name} (${pendingOfferRoute?.label}, ${pendingAcceptOffer.km} km) at ₹${pendingAcceptOffer.reply?.price} for SOS #${activeRequest.id}? This closes the SOS request, reserves stock where applicable, and updates reliability scores.`
             : ""
         }
         confirmLabel="Accept Offer"

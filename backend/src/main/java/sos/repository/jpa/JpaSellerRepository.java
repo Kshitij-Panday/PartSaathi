@@ -3,13 +3,12 @@ package sos.repository.jpa;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
+import sos.model.InventoryItem;
 import sos.model.Seller;
 import sos.repository.SellerRepository;
 import sos.repository.jpa.entity.InventoryItemEntity;
@@ -17,6 +16,7 @@ import sos.repository.jpa.entity.SellerEntity;
 
 /**
  * PostgreSQL/JPA adapter for SellerRepository.
+ * Inventory mutations are owned by InventoryRepository; saving seller counters never deletes or overwrites inventory.
  */
 @Repository
 @Profile("!memory")
@@ -54,6 +54,13 @@ public class JpaSellerRepository implements SellerRepository {
               seller.getHelped(),
               seller.getAsked(),
               seller.getTaken());
+      Instant now = Instant.now();
+      for (String partNumber : seller.getStock()) {
+        String normalized = InventoryItem.normalizePartNumber(partNumber);
+        entity
+            .getInventoryItems()
+            .add(new InventoryItemEntity(entity, normalized, 1, null, now));
+      }
     } else {
       entity.setName(seller.getName());
       entity.setKind(seller.getKind());
@@ -63,7 +70,6 @@ public class JpaSellerRepository implements SellerRepository {
       entity.setTaken(seller.getTaken());
     }
 
-    syncInventory(entity, seller.getStock());
     SellerEntity saved = sellerRepository.save(entity);
     return toDomain(saved);
   }
@@ -73,28 +79,15 @@ public class JpaSellerRepository implements SellerRepository {
     return sellerRepository.existsById(id);
   }
 
-  private void syncInventory(SellerEntity entity, Set<String> desiredParts) {
-    Map<String, InventoryItemEntity> existingByPart =
-        entity.getInventoryItems().stream()
-            .collect(
-                Collectors.toMap(
-                    InventoryItemEntity::getPartNumber, Function.identity(), (a, b) -> a));
-
-    entity.getInventoryItems().removeIf(item -> !desiredParts.contains(item.getPartNumber()));
-
-    Instant now = Instant.now();
-    for (String partNumber : desiredParts) {
-      if (!existingByPart.containsKey(partNumber)) {
-        entity.getInventoryItems().add(new InventoryItemEntity(entity, partNumber, 1, null, now));
-      }
-    }
-  }
-
   private Seller toDomain(SellerEntity entity) {
     Set<String> stock =
         entity.getInventoryItems().stream()
-            .filter(item -> item.getQuantity() > 0)
-            .map(InventoryItemEntity::getPartNumber)
+            .filter(item -> item.isActive() && item.getQuantity() > 0)
+            .map(
+                item ->
+                    item.getNormalizedPartNumber() != null
+                        ? item.getNormalizedPartNumber()
+                        : InventoryItem.normalizePartNumber(item.getPartNumber()))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     return new Seller(
         entity.getId(),

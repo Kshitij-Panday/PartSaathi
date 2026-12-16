@@ -1,3 +1,5 @@
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
+
 const WAVE_SECONDS = 30;
 
 export default function RequestTimeline({ request }) {
@@ -18,24 +20,24 @@ export default function RequestTimeline({ request }) {
     },
     {
       num: "Step 2",
-      title: "Sellers Pinged",
-      desc: `Wave ${currentWave} active (${request.offers.length} seller${request.offers.length === 1 ? "" : "s"} notified).`,
+      title: "Suppliers Pinged",
+      desc: `Wave ${currentWave} active (${request.offers.length} supplier${request.offers.length === 1 ? "" : "s"} notified).`,
       state: isAccepted ? "done" : "current",
     },
     {
       num: "Step 3",
-      title: "Seller Replies",
+      title: "Supplier Replies",
       desc:
         yesCount + noCount > 0
           ? `${yesCount} Yes, ${noCount} No received.`
-          : "Waiting for seller quotes.",
+          : "Waiting for supplier quotes.",
       state: yesCount > 0 ? "done" : isAccepted ? "done" : "current",
     },
     {
       num: "Step 4",
       title: "Offer Accepted",
       desc: isAccepted
-        ? `Confirmed with ${acceptedOffer?.name || `Seller #${request.accepted}`}.`
+        ? `Confirmed with ${acceptedOffer?.name || `Supplier #${request.accepted}`}.`
         : "Pending buyer confirmation.",
       state: isAccepted ? "done" : "pending",
     },
@@ -45,9 +47,11 @@ export default function RequestTimeline({ request }) {
     <section className="card stack" aria-label="SOS Workflow Progress">
       <div className="row-between">
         <h3 className="card-title">Workflow Progress</h3>
-        <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-          Rider dispatch &amp; OTP closure are upcoming backend milestones.
-        </span>
+        {!IS_JUDGE_MODE && (
+          <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+            Rider dispatch &amp; OTP closure are upcoming backend milestones.
+          </span>
+        )}
       </div>
       <div className="timeline">
         {steps.map((step) => (

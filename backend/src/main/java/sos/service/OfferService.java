@@ -10,12 +10,15 @@ import sos.model.Match;
 import sos.model.Offer;
 import sos.model.Seller;
 import sos.model.SosRequest;
+import sos.repository.InventoryRepository;
 import sos.repository.OfferRepository;
 import sos.repository.SellerRepository;
+import sos.repository.SosMatchRepository;
 import sos.repository.SosRequestRepository;
 
 /**
- * Handles seller offer responses and buyer offer acceptance, including credibility counter updates.
+ * Handles seller offer responses and atomic buyer offer acceptance, including technician approval
+ * verification, conditional stock reservation, and credibility counter updates.
  */
 @Service
 public class OfferService {
@@ -23,16 +26,22 @@ public class OfferService {
   private final SosRequestRepository sosRequestRepository;
   private final SellerRepository sellerRepository;
   private final OfferRepository offerRepository;
+  private final SosMatchRepository sosMatchRepository;
+  private final InventoryRepository inventoryRepository;
   private final MatchingService matchingService;
 
   public OfferService(
       SosRequestRepository sosRequestRepository,
       SellerRepository sellerRepository,
       OfferRepository offerRepository,
+      SosMatchRepository sosMatchRepository,
+      InventoryRepository inventoryRepository,
       MatchingService matchingService) {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
+    this.sosMatchRepository = sosMatchRepository;
+    this.inventoryRepository = inventoryRepository;
     this.matchingService = matchingService;
   }
 
@@ -55,15 +64,34 @@ public class OfferService {
       throw new IllegalStateException("No open offer");
     }
 
-    request.setAcceptedSellerId(sellerId);
-    sosRequestRepository.save(request);
+    Match match =
+        sosMatchRepository.findByRequestIdAndSellerId(requestId, sellerId).orElse(null);
+    if (match != null && match.approvalRequired() && !"APPROVE".equals(match.technicianDecision())) {
+      throw new IllegalStateException(
+          "Technician approval is required before accepting this potential alternative");
+    }
+
+    boolean claimed = sosMatchRepository.tryClaimOpenRequestForAcceptance(requestId, sellerId);
+    if (!claimed) {
+      throw new IllegalStateException("No open offer");
+    }
+
+    if (match != null && match.inventoryItemId() != null) {
+      boolean reserved = inventoryRepository.reserveOneUnit(match.inventoryItemId());
+      if (!reserved) {
+        throw new IllegalStateException("Insufficient stock to reserve matched inventory item");
+      }
+      if (match.id() != null) {
+        sosMatchRepository.markStockReserved(match.id());
+      }
+    }
 
     List<Match> pinged = matchingService.getPingedMatches(request, System.currentTimeMillis());
     Map<Integer, Seller> updatedSellers = new LinkedHashMap<>();
 
     // Silence lowers reliability: increment asked for every pinged seller.
-    for (Match match : pinged) {
-      Seller pingedSeller = loadForUpdate(updatedSellers, match.sellerId());
+    for (Match pingedMatch : pinged) {
+      Seller pingedSeller = loadForUpdate(updatedSellers, pingedMatch.sellerId());
       pingedSeller.incrementAsked();
     }
 

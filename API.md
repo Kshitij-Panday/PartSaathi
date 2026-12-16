@@ -35,7 +35,8 @@ Each item in `offers`:
 ## Business Rules Implemented in Backend
 
 - **Wave Dispatch:** `WAVE_SIZE = 3`, `WAVE_SECONDS = 30`. Wave count = `(seconds / 30) + 1`. Wave 1 includes the highest-scoring seller from each available route (`exact`, `equivalent`, `repair`), followed by remaining candidates ordered by route priority and score (`credibility - 0.03 * km`).
-- **Equivalent Parts:** Currently mapped in `MatchingService`: `"6205-2RS"` -> `["6205-ZZ"]`.
+- **Equivalent & Alternative Parts:** Stored in `part_compatibilities` (`PartCompatibilityRepository`). `VERIFIED_EQUIVALENT` records with supporting evidence dispatch via `"equivalent"` automatically; `POTENTIAL_FUNCTIONAL_ALTERNATIVE` records (e.g., `"6205-2RS"` -> `"6205-ZZ"`, which differ in closure `"Rubber contact seals"` vs `"Metal shields"`) remain held for technician review (`GET /sos/{id}/alternatives`) and are **not** dispatched until explicitly approved via `POST /sos/{id}/matches/{matchId}/decision`. `INCOMPATIBLE` records (e.g., `"6205-2RS"` -> `"6206-2RS"`) are never recommended.
+- **Atomic Stock Reservation:** Inventory-backed matches atomically decrement `quantity` by `1` at `POST /sos/{id}/accept/{seller}` (using conditional DB updates), rolling back with `409 Conflict` if stock is exhausted or inactive. `"repair"` matches do not deduct inventory.
 - **Credibility Formula (`CredibilityService`):**
   - `reliability = (helped + 2.0) / (asked + 4)`
   - `give = Math.min(1, (helped + 1.0) / (taken + 1))`
@@ -56,8 +57,9 @@ Domain errors are mapped by `GlobalExceptionHandler`:
 
 | HTTP Status | Trigger | Response Body |
 |---|---|---|
-| `404 Not Found` | Unknown buyer or unknown SOS request ID | `{"detail": "<message>"}` |
-| `409 Conflict` | Blank part text, closed request, unpinged seller, or invalid offer acceptance | `{"detail": "<message>"}` |
+| `400 Bad Request` | Missing/invalid query param, malformed JSON, negative quantity/price, invalid category or decision | `{"detail": "<message>"}` |
+| `404 Not Found` | Unknown buyer, seller, inventory item, match, or SOS request ID | `{"detail": "<message>"}` |
+| `409 Conflict` | Blank part text, duplicate `(sellerId, normalizedPartNumber)`, closed request, unapproved/rejected alternative, insufficient stock, unpinged seller, or invalid acceptance | `{"detail": "<message>"}` |
 
 ---
 
@@ -330,3 +332,70 @@ curl.exe --% -s -X POST http://localhost:8080/sos/1/reply -H "Content-Type: appl
 ```powershell
 curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 ```
+
+---
+
+## 5. Inventory Management APIs (`InventoryController`)
+
+> **Demo Access Note:** Seller selection on inventory management endpoints is demonstration functionality until supplier authentication is implemented. Buyer-facing search and alternative discovery endpoints mask `sellerName` as `"Seller <id>"`.
+
+### 5.1 Create Inventory Item
+- **Method & URL:** `POST /inventory`
+- **Status:** `201 Created`
+- **Request Body (`CreateInventoryRequest`):**
+  - `sellerId` (`integer`, required, `> 0`)
+  - `partNumber` (`string`, required, non-blank; normalized with `trim`, collapsed whitespace, and uppercase)
+  - `manufacturer` (`string | null`, optional)
+  - `description` (`string | null`, optional)
+  - `category` (`string`, optional — `BEARING`, `BELT`, `MOTOR`, `SENSOR`, `VALVE`, `OTHER`; defaults to `OTHER`)
+  - `quantity` (`integer`, required, `>= 0`)
+  - `price` (`number | null`, optional, `>= 0` when provided)
+  - `specifications` (`object<string, string>`, optional)
+- **Errors:** `400 Bad Request` (validation), `404 Not Found` (`"Seller not found"`), `409 Conflict` (duplicate active or inactive item for `(sellerId, normalizedPartNumber)`).
+
+### 5.2 List Seller Inventory
+- **Method & URL:** `GET /inventory/seller/{sellerId}?includeInactive=false`
+- **Status:** `200 OK` → `InventoryItemResponse[]`
+- **Errors:** `404 Not Found` (`"Seller not found"`).
+
+### 5.3 Search Available Inventory
+- **Method & URL:** `GET /inventory/search?partNumber={partNumber}`
+- **Status:** `200 OK` → `InventoryItemResponse[]` (only `active = true` and `quantity > 0`; `sellerName` is masked as `"Seller <sellerId>"`).
+- **Errors:** `400 Bad Request` (blank or missing `partNumber`).
+
+### 5.4 Get Inventory Item by ID
+- **Method & URL:** `GET /inventory/{id}`
+- **Status:** `200 OK` → `InventoryItemResponse`
+- **Errors:** `404 Not Found` (`"Inventory item not found"`).
+
+### 5.5 Partially Update / Reactivate Inventory Item
+- **Method & URL:** `PATCH /inventory/{id}`
+- **Status:** `200 OK` → `InventoryItemResponse`
+- **Request Body (`UpdateInventoryRequest`):** Any subset of `partNumber`, `manufacturer`, `description`, `category`, `quantity`, `price`, `specifications`, `active` (`active: true` reactivates a soft-deleted record).
+- **Errors:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (duplicate normalized part number).
+
+### 5.6 Soft-Delete Inventory Item
+- **Method & URL:** `DELETE /inventory/{id}`
+- **Status:** `200 OK` → `InventoryItemResponse` (`active: false`, `stockStatus: "INACTIVE"`). Retains historical record in PostgreSQL.
+- **Errors:** `404 Not Found`.
+
+---
+
+## 6. Alternative Discovery & Technician Decision APIs
+
+### 6.1 Discover Alternative Inventory for a Part
+- **Method & URL:** `GET /inventory/alternatives?partNumber={partNumber}`
+- **Status:** `200 OK` → `InventoryAlternativesResponse` (`requestedPart`, `alternatives[]` with `partNumber`, `category`, `classification`, `verificationStatus`, `approvalRequired`, `evidenceReference`, `specificationDifferences[]`, `requiredChecks[]`, and masked `availableInventory[]`).
+- **Rules:** Excludes `INCOMPATIBLE` entries, inactive inventory, and zero-stock inventory.
+
+### 6.2 Get SOS Alternative Matches for Technician Review
+- **Method & URL:** `GET /sos/{id}/alternatives`
+- **Status:** `200 OK` → `SosAlternativesResponse` (`sosId`, `requestedPart`, `accepted`, `matches[]` with `matchId`, `sellerId`, masked `sellerName` until accepted, `matchedPartNumber`, `manufacturer`, `description`, `specifications`, `classification`, `verificationStatus`, `approvalRequired`, `evidenceReference`, `specificationDifferences`, `requiredChecks`, `technicianDecision`, `decisionNotes`, `decidedAt`, `stockReserved`).
+- **Errors:** `404 Not Found` (`"Request not found"`).
+
+### 6.3 Record Technician Decision on SOS Alternative Match
+- **Method & URL:** `POST /sos/{id}/matches/{matchId}/decision`
+- **Status:** `200 OK` → `SosAlternativeMatchResponse`
+- **Request Body (`TechnicianDecisionRequest`):** `{ "decision": "APPROVE" | "REJECT", "notes": string | null }`
+- **Note:** Demonstration technician workflow until user authentication is implemented. Approving unlocks that specific match for SOS dispatch and buyer acceptance; rejecting prevents dispatch and acceptance.
+- **Errors:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (request already accepted or match does not require approval).

@@ -1,14 +1,21 @@
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
+import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../../utils/routeLabel.js";
 import { CheckCircleIcon, ClockIcon, ShieldIcon } from "../common/Icons.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 
 const WAVE_SECONDS = 30;
 
-export default function SosRequestCard({ request }) {
+export default function SosRequestCard({ request, alternatives }) {
   const isAccepted = request.accepted != null;
   const currentWave = Math.floor(request.seconds / WAVE_SECONDS) + 1;
   const secondsToNextWave = WAVE_SECONDS - (request.seconds % WAVE_SECONDS);
   const acceptedOffer = isAccepted
     ? request.offers.find((offer) => offer.seller === request.accepted)
+    : null;
+  const altBySeller = indexAlternativesBySeller(alternatives);
+  const acceptedAltMatch = acceptedOffer ? altBySeller[acceptedOffer.seller] : null;
+  const acceptedRoute = acceptedOffer
+    ? resolveOfferRouteDisplay(acceptedOffer, acceptedAltMatch)
     : null;
 
   return (
@@ -19,7 +26,7 @@ export default function SosRequestCard({ request }) {
             SOS Request #{request.id}
           </h2>
           <StatusBadge variant={isAccepted ? "accepted" : "active"}>
-            {isAccepted ? "Accepted" : "Active — Searching Sellers"}
+            {isAccepted ? "Accepted" : "Active — Searching Suppliers"}
           </StatusBadge>
         </div>
 
@@ -37,11 +44,13 @@ export default function SosRequestCard({ request }) {
           <span className="stat-value mono" style={{ fontSize: "18px" }}>
             {request.part}
           </span>
-          <span className="stat-note">Extracted by backend parser</span>
+          <span className="stat-note">
+            {IS_JUDGE_MODE ? "Automated part extraction" : "Extracted by backend parser"}
+          </span>
         </div>
 
         <div className="stat-card">
-          <span className="stat-label">Seller Wave</span>
+          <span className="stat-label">Supplier Wave</span>
           <span className="stat-value tabular" style={{ fontSize: "18px" }}>
             {isAccepted ? `Closed (Wave ${currentWave})` : `Wave ${currentWave}`}
           </span>
@@ -61,7 +70,7 @@ export default function SosRequestCard({ request }) {
         </div>
 
         <div className="stat-card">
-          <span className="stat-label">Sellers Pinged</span>
+          <span className="stat-label">Suppliers Pinged</span>
           <span className="stat-value tabular" style={{ fontSize: "18px" }}>
             {request.offers.length}
           </span>
@@ -78,8 +87,14 @@ export default function SosRequestCard({ request }) {
             <div>
               <strong>Offer Accepted from {acceptedOffer.name}</strong>
               <div style={{ marginTop: "2px" }}>
-                Route: <strong>{acceptedOffer.route}</strong> · Distance:{" "}
-                <strong>{acceptedOffer.km} km</strong> · Updated credibility:{" "}
+                Classification: <strong>{acceptedRoute.label}</strong>
+                {acceptedAltMatch?.matchedPartNumber && (
+                  <>
+                    {" "}
+                    (<span className="mono">{acceptedAltMatch.matchedPartNumber}</span>)
+                  </>
+                )}{" "}
+                · Distance: <strong>{acceptedOffer.km} km</strong> · Updated credibility:{" "}
                 <strong className="tabular">{acceptedOffer.credibility}</strong> · Quoted price:{" "}
                 <strong className="tabular">
                   {acceptedOffer.reply ? `₹${acceptedOffer.reply.price}` : "—"}

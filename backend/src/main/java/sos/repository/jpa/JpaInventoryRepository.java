@@ -1,0 +1,140 @@
+package sos.repository.jpa;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Repository;
+import sos.model.InventoryItem;
+import sos.model.PartCategory;
+import sos.repository.InventoryRepository;
+import sos.repository.jpa.entity.InventoryItemEntity;
+import sos.repository.jpa.entity.SellerEntity;
+
+/**
+ * PostgreSQL/JPA adapter for InventoryRepository.
+ */
+@Repository
+@Profile("!memory")
+public class JpaInventoryRepository implements InventoryRepository {
+
+  private final SpringDataInventoryRepository inventoryRepository;
+  private final SpringDataSellerRepository sellerRepository;
+
+  public JpaInventoryRepository(
+      SpringDataInventoryRepository inventoryRepository,
+      SpringDataSellerRepository sellerRepository) {
+    this.inventoryRepository = inventoryRepository;
+    this.sellerRepository = sellerRepository;
+  }
+
+  @Override
+  public InventoryItem save(InventoryItem item) {
+    InventoryItemEntity entity;
+    if (item.id() == null) {
+      SellerEntity seller =
+          sellerRepository
+              .findById(item.sellerId())
+              .orElseThrow(() -> new NoSuchElementException("Seller not found"));
+      entity =
+          new InventoryItemEntity(
+              seller,
+              item.partNumber(),
+              item.normalizedPartNumber(),
+              item.manufacturer(),
+              item.description(),
+              item.category().name(),
+              item.quantity(),
+              item.price(),
+              item.specifications(),
+              item.active(),
+              item.updatedAt() != null ? item.updatedAt() : Instant.now());
+    } else {
+      entity =
+          inventoryRepository
+              .findWithSellerById(item.id())
+              .orElseThrow(() -> new NoSuchElementException("Inventory item not found"));
+      entity.setPartNumber(item.partNumber());
+      entity.setNormalizedPartNumber(item.normalizedPartNumber());
+      entity.setManufacturer(item.manufacturer());
+      entity.setDescription(item.description());
+      entity.setCategory(item.category().name());
+      entity.setQuantity(item.quantity());
+      entity.setPrice(item.price());
+      entity.setSpecifications(item.specifications());
+      entity.setActive(item.active());
+      entity.setUpdatedAt(item.updatedAt() != null ? item.updatedAt() : Instant.now());
+    }
+    return toDomain(inventoryRepository.save(entity));
+  }
+
+  @Override
+  public Optional<InventoryItem> findById(int id) {
+    return inventoryRepository.findWithSellerById(id).map(this::toDomain);
+  }
+
+  @Override
+  public Optional<InventoryItem> findBySellerIdAndNormalizedPartNumber(
+      int sellerId, String normalizedPartNumber) {
+    return inventoryRepository
+        .findWithSellerBySellerIdAndNormalizedPartNumber(sellerId, normalizedPartNumber)
+        .map(this::toDomain);
+  }
+
+  @Override
+  public List<InventoryItem> findBySellerId(int sellerId, boolean includeInactive) {
+    List<InventoryItemEntity> rows =
+        includeInactive
+            ? inventoryRepository.findBySellerIdOrderByIdAsc(sellerId)
+            : inventoryRepository.findBySellerIdAndActiveTrueOrderByIdAsc(sellerId);
+    return rows.stream().map(this::toDomain).toList();
+  }
+
+  @Override
+  public List<InventoryItem> findActiveAvailableByNormalizedPartNumber(
+      String normalizedPartNumber) {
+    return inventoryRepository
+        .findByNormalizedPartNumberAndActiveTrueAndQuantityGreaterThanOrderBySellerKmAscIdAsc(
+            normalizedPartNumber, 0)
+        .stream()
+        .map(this::toDomain)
+        .toList();
+  }
+
+  @Override
+  public List<InventoryItem> findAllActiveAvailable() {
+    return inventoryRepository
+        .findByActiveTrueAndQuantityGreaterThanOrderBySellerKmAscIdAsc(0)
+        .stream()
+        .map(this::toDomain)
+        .toList();
+  }
+
+  @Override
+  public boolean reserveOneUnit(int inventoryItemId) {
+    return inventoryRepository.reserveOneUnit(inventoryItemId, Instant.now()) == 1;
+  }
+
+  private InventoryItem toDomain(InventoryItemEntity entity) {
+    String norm =
+        entity.getNormalizedPartNumber() != null
+            ? entity.getNormalizedPartNumber()
+            : InventoryItem.normalizePartNumber(entity.getPartNumber());
+    return new InventoryItem(
+        entity.getId(),
+        entity.getSeller().getId(),
+        entity.getSeller().getName(),
+        entity.getPartNumber(),
+        norm,
+        entity.getManufacturer(),
+        entity.getDescription(),
+        PartCategory.fromStringOrDefault(entity.getCategory()),
+        entity.getQuantity(),
+        entity.getPrice(),
+        Map.copyOf(entity.getSpecifications()),
+        entity.isActive(),
+        entity.getUpdatedAt());
+  }
+}

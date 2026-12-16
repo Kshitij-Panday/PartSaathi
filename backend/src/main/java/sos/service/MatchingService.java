@@ -1,20 +1,26 @@
 package sos.service;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import sos.model.CompatibilityClassification;
+import sos.model.InventoryItem;
 import sos.model.Match;
+import sos.model.PartCompatibility;
 import sos.model.Seller;
 import sos.model.SosRequest;
+import sos.repository.InventoryRepository;
+import sos.repository.PartCompatibilityRepository;
 import sos.repository.SellerRepository;
 
 /**
- * Matches and ranks sellers across exact, equivalent, and repair rescue routes and slices active waves.
+ * Matches and ranks sellers across exact inventory, verified equivalent, technician-reviewed
+ * potential alternative, and repair rescue routes, slicing dispatch-eligible waves.
  */
 @Service
 public class MatchingService {
@@ -23,57 +29,186 @@ public class MatchingService {
   public static final int WAVE_SECONDS = 30; // 180 in real use
 
   private static final List<String> ROUTE_ORDER = List.of("exact", "equivalent", "repair");
-  private static final Map<String, Set<String>> EQUIVALENT_PARTS = Map.of("6205-2RS", Set.of("6205-ZZ"));
 
   private final SellerRepository sellerRepository;
+  private final InventoryRepository inventoryRepository;
+  private final PartCompatibilityRepository compatibilityRepository;
   private final CredibilityService credibilityService;
 
-  public MatchingService(SellerRepository sellerRepository, CredibilityService credibilityService) {
+  public MatchingService(
+      SellerRepository sellerRepository,
+      InventoryRepository inventoryRepository,
+      PartCompatibilityRepository compatibilityRepository,
+      CredibilityService credibilityService) {
     this.sellerRepository = sellerRepository;
+    this.inventoryRepository = inventoryRepository;
+    this.compatibilityRepository = compatibilityRepository;
     this.credibilityService = credibilityService;
   }
 
   public List<Match> findCandidates(String part, int buyerId) {
-    List<Match> candidates = new ArrayList<>();
+    String requestedPart = InventoryItem.normalizePartNumber(part);
+
+    Map<Integer, List<InventoryItem>> availableBySeller =
+        inventoryRepository.findAllActiveAvailable().stream()
+            .collect(Collectors.groupingBy(InventoryItem::sellerId));
+
+    List<PartCompatibility> compatibilities =
+        compatibilityRepository.findByRequestedPartNumber(requestedPart).stream()
+            .filter(c -> c.classification() != CompatibilityClassification.INCOMPATIBLE)
+            .toList();
+
+    Map<String, PartCompatibility> verifiedByAltPart =
+        compatibilities.stream()
+            .filter(c -> c.classification() == CompatibilityClassification.VERIFIED_EQUIVALENT)
+            .collect(
+                Collectors.toMap(
+                    PartCompatibility::alternativePartNumber, Function.identity(), (a, b) -> a));
+
+    Map<String, PartCompatibility> potentialByAltPart =
+        compatibilities.stream()
+            .filter(
+                c ->
+                    c.classification()
+                        == CompatibilityClassification.POTENTIAL_FUNCTIONAL_ALTERNATIVE)
+            .collect(
+                Collectors.toMap(
+                    PartCompatibility::alternativePartNumber, Function.identity(), (a, b) -> a));
+
+    List<RankedCandidate> dispatchEligible = new ArrayList<>();
+    List<RankedCandidate> pendingApproval = new ArrayList<>();
+
     for (Seller seller : sellerRepository.findAll()) {
       if (seller.getId() == buyerId) {
         continue;
       }
-      String route = resolveRoute(part, seller);
-      if (route != null) {
-        double score = credibilityService.calculateCredibility(seller) - 0.03 * seller.getKm();
-        candidates.add(new Match(seller.getId(), route, score));
+
+      double score = credibilityService.calculateCredibility(seller) - 0.03 * seller.getKm();
+      List<InventoryItem> sellerStock = availableBySeller.getOrDefault(seller.getId(), List.of());
+
+      InventoryItem exactItem =
+          sellerStock.stream()
+              .filter(item -> item.normalizedPartNumber().equals(requestedPart))
+              .findFirst()
+              .orElse(null);
+
+      if (exactItem != null) {
+        dispatchEligible.add(
+            new RankedCandidate(
+                0,
+                new Match(
+                    null,
+                    seller.getId(),
+                    exactItem.id(),
+                    "exact",
+                    score,
+                    exactItem.normalizedPartNumber(),
+                    "EXACT",
+                    false,
+                    null,
+                    null,
+                    null,
+                    false)));
+        continue;
+      }
+
+      InventoryItem verifiedItem =
+          sellerStock.stream()
+              .filter(item -> verifiedByAltPart.containsKey(item.normalizedPartNumber()))
+              .findFirst()
+              .orElse(null);
+
+      if (verifiedItem != null) {
+        dispatchEligible.add(
+            new RankedCandidate(
+                1,
+                new Match(
+                    null,
+                    seller.getId(),
+                    verifiedItem.id(),
+                    "equivalent",
+                    score,
+                    verifiedItem.normalizedPartNumber(),
+                    CompatibilityClassification.VERIFIED_EQUIVALENT.name(),
+                    false,
+                    null,
+                    null,
+                    null,
+                    false)));
+        continue;
+      }
+
+      InventoryItem potentialItem =
+          sellerStock.stream()
+              .filter(item -> potentialByAltPart.containsKey(item.normalizedPartNumber()))
+              .findFirst()
+              .orElse(null);
+
+      if (potentialItem != null) {
+        // Potential alternatives remain held for technician approval before dispatch.
+        pendingApproval.add(
+            new RankedCandidate(
+                2,
+                new Match(
+                    null,
+                    seller.getId(),
+                    potentialItem.id(),
+                    "equivalent",
+                    score,
+                    potentialItem.normalizedPartNumber(),
+                    CompatibilityClassification.POTENTIAL_FUNCTIONAL_ALTERNATIVE.name(),
+                    true,
+                    "PENDING",
+                    null,
+                    null,
+                    false)));
+        continue;
+      }
+
+      if ("repair".equals(seller.getKind())) {
+        dispatchEligible.add(
+            new RankedCandidate(
+                3,
+                new Match(
+                    null,
+                    seller.getId(),
+                    null,
+                    "repair",
+                    score,
+                    null,
+                    "REPAIR",
+                    false,
+                    null,
+                    null,
+                    null,
+                    false)));
       }
     }
 
-    candidates.sort(
-        Comparator.<Match>comparingInt(match -> ROUTE_ORDER.indexOf(match.route()))
-            .thenComparing(match -> -match.score()));
+    dispatchEligible.sort(
+        Comparator.comparingInt(RankedCandidate::priorityTier)
+            .thenComparing(c -> -c.match().score()));
+    pendingApproval.sort(Comparator.comparing(c -> -c.match().score()));
 
-    // Best of each route goes in wave 1.
+    // Best dispatch-eligible seller of each route goes into wave 1.
     Map<String, Match> firstByRoute = new LinkedHashMap<>();
-    candidates.forEach(match -> firstByRoute.putIfAbsent(match.route(), match));
+    dispatchEligible.forEach(c -> firstByRoute.putIfAbsent(c.match().route(), c.match()));
+
     List<Match> queue = new ArrayList<>(firstByRoute.values());
-    candidates.stream().filter(match -> !queue.contains(match)).forEach(queue::add);
+    dispatchEligible.stream()
+        .map(RankedCandidate::match)
+        .filter(match -> !queue.contains(match))
+        .forEach(queue::add);
+    pendingApproval.stream().map(RankedCandidate::match).forEach(queue::add);
     return queue;
   }
 
   public List<Match> getPingedMatches(SosRequest request, long nowMillis) {
+    List<Match> eligible = request.getQueue().stream().filter(Match::isDispatchEligible).toList();
     long waves = (nowMillis - request.getStartTimeMillis()) / (WAVE_SECONDS * 1000L) + 1;
-    int limit = (int) Math.min(request.getQueue().size(), WAVE_SIZE * waves);
-    return request.getQueue().subList(0, limit);
+    int limit = (int) Math.min(eligible.size(), WAVE_SIZE * waves);
+    return eligible.subList(0, limit);
   }
 
-  private String resolveRoute(String part, Seller seller) {
-    if (seller.getStock().contains(part)) {
-      return "exact";
-    }
-    if (!Collections.disjoint(seller.getStock(), EQUIVALENT_PARTS.getOrDefault(part, Set.of()))) {
-      return "equivalent";
-    }
-    if ("repair".equals(seller.getKind())) {
-      return "repair";
-    }
-    return null;
-  }
+  private record RankedCandidate(int priorityTier, Match match) {}
 }

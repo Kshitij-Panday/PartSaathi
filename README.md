@@ -24,19 +24,20 @@ PartSaathi provides a focused emergency procurement workflow:
 
 ## Currently Implemented Features
 
-- **Backend REST API (4 Endpoints):**
-  - Create SOS request with regex-based part extraction (`POST /sos`).
-  - Poll/retrieve live SOS status and active seller wave (`GET /sos/{id}`).
-  - Submit seller Yes (with price) or No responses (`POST /sos/{id}/reply`).
-  - Accept an open Yes offer, reveal seller identity, and update credibility counters (`POST /sos/{id}/accept/{seller}`).
-- **Layered Spring Boot Backend:** Clean separation across Controller, Service, Repository (with in-memory adapters), Model, DTO, Configuration, and Global Exception Handling layers.
-- **Sample Seed Dataset:** 5 pre-seeded sample sellers (`Factory A`, `Dealer B`, `Factory C`, `Repair D`, `Factory E`) and an equivalent-part rule (`6205-2RS` -> `6205-ZZ`).
+- **Backend REST API:**
+  - **SOS Workflow (4 Original Endpoints):** Create SOS request (`POST /sos`), poll/retrieve live SOS status (`GET /sos/{id}`), submit seller Yes/No quotes (`POST /sos/{id}/reply`), and accept offers atomically with 1-unit stock reservation (`POST /sos/{id}/accept/{seller}`).
+  - **Inventory Management (6 Endpoints):** Create (`POST /inventory`), list by demo seller (`GET /inventory/seller/{sellerId}`), search active available stock (`GET /inventory/search`), retrieve by ID (`GET /inventory/{id}`), partial update/reactivate (`PATCH /inventory/{id}`), and soft-delete (`DELETE /inventory/{id}`).
+  - **Alternative Discovery & Technician Review (3 Endpoints):** Discover compatible parts and specification differences (`GET /inventory/alternatives`), inspect SOS alternative matches (`GET /sos/{id}/alternatives`), and approve/reject potential alternatives per SOS (`POST /sos/{id}/matches/{matchId}/decision`).
+- **Layered Spring Boot Backend:** Clean separation across Controller, Service, Repository (`sos.repository.jpa` for PostgreSQL 18 with `jsonb` specifications and `sos.repository.memory` under `@Profile("memory")`), Model, DTO, Configuration, and Global Exception Handling layers.
+- **Persistent Compatibility Catalogue & Demo Seed Dataset:** 5 pre-seeded sample sellers (`Factory A`, `Dealer B`, `Factory C`, `Repair D`, `Factory E`), category-agnostic inventory with JSONB technical specifications, and `part_compatibilities` records (`6205-2RS` -> `6205-ZZ` seeded as `POTENTIAL_FUNCTIONAL_ALTERNATIVE` requiring technician approval; `6205-2RS` -> `6206-2RS` seeded as `INCOMPATIBLE`).
 - **PartSaathi React SaaS Frontend:**
   - **Overview Dashboard:** Current session summary, accepted seller highlight, quick navigation, and workflow overview.
   - **Raise Emergency SOS:** Requirement input, example chips, validation, duplicate-submission prevention.
-  - **Active SOS Workspace:** Wave countdown (`30s` window), rescue-route-coded offer cards, auto-polling every 3s (auto-stopped upon acceptance), confirmation modal before accepting.
+  - **Active SOS Workspace:** Wave countdown (`30s` window), rescue-route-coded offer cards, auto-polling every 3s, confirmation modal before accepting, and inline **Alternative Recommendations & Technician Review** (`Approve` / `Reject`).
+  - **Inventory Management:** Demo supplier selector (`Demo / Development Only`), summary KPI cards, Add/Edit form with JSONB specs editor, stock status badges, soft-delete confirmation, and reactivation.
+  - **Part & Alternative Search:** Exact available stock search (masked supplier names), alternative specification-difference comparison table, required technical checks, and SOS technician decision loader.
   - **Demo Seller Console:** Clearly labeled demonstration screen to load any SOS by ID and submit Yes/No quotes.
-  - **API Testing Console:** Interactive test panels for all 4 endpoints with HTTP status and raw JSON inspection.
+  - **API Testing Console:** Interactive test panels for the 4 SOS endpoints with HTTP status and raw JSON inspection.
 
 ---
 
@@ -44,10 +45,10 @@ PartSaathi provides a focused emergency procurement workflow:
 
 | Layer | Technology |
 |---|---|
-| Backend | Java 21, Spring Boot `3.5.6`, Maven (`spring-boot-starter-web`) |
-| Storage (Current) | Thread-safe in-memory repositories (`ConcurrentHashMap`, `ConcurrentSkipListMap`, `AtomicInteger`) |
+| Backend | Java 21, Spring Boot `3.5.6`, Maven (`spring-boot-starter-web`, `spring-boot-starter-data-jpa`) |
+| Storage (Default) | PostgreSQL 16 + Spring Data JPA / Hibernate (`sos.repository.jpa`), with optional `memory` profile (`sos.repository.memory`) |
 | Frontend | React `18.3.1`, Vite `5.4.11`, JavaScript, modular CSS |
-| Containerization | Docker (multi-stage Maven + Eclipse Temurin 21 JRE in `backend/Dockerfile`) |
+| Containerization | Docker (multi-stage Maven + Eclipse Temurin 21 JRE in `backend/Dockerfile`, local PostgreSQL via `docker-compose.yml`) |
 
 ---
 
@@ -58,10 +59,11 @@ flowchart TD
     A["React Frontend (Vite, Port 5173)"] -->|"HTTP / JSON (CORS via FRONTEND_URL)"| B["Spring Boot Controllers (sos.controller)"]
     B --> C["Service Layer (sos.service + Agents)"]
     C --> D["Repository Interfaces (sos.repository)"]
-    D --> E["In-Memory Storage (sos.repository.memory)"]
+    D --> E["PostgreSQL + Spring Data JPA (sos.repository.jpa)"]
+    D -.->|"Optional --spring.profiles.active=memory"| F["In-Memory Storage (sos.repository.memory)"]
 ```
 
-> **Note:** PostgreSQL / Spring Data JPA persistence is planned for a future phase and is **not** yet implemented. Current repositories use temporary in-memory stores that reset when the backend restarts.
+> **Storage Note:** By default, PartSaathi persists all sellers, inventory items, SOS requests, matches, offers, and wave dispatch states in PostgreSQL (`partsaathi` database). For PostgreSQL-free testing, activate the `memory` profile (`--spring.profiles.active=memory`), which explicitly excludes DataSource/JPA auto-configuration in `application-memory.properties`.
 
 ---
 
@@ -70,32 +72,58 @@ flowchart TD
 Root Java package: `sos` (`backend/src/main/java/sos/`)
 
 ```text
+docker-compose.yml                  # Local PostgreSQL 16 service with persistent volume & healthcheck
+.env.example                        # Safe environment variable template (copy to .env)
 backend/
   Dockerfile
   pom.xml
   src/main/resources/
-    application.properties          # server.port=${PORT:8080}
+    application.properties          # PORT, PostgreSQL DataSource & Hibernate ddl-auto config
+    application-memory.properties   # Excludes DataSource/JPA auto-config for "memory" profile
   src/main/java/sos/
     App.java                        # Spring Boot entry point (@SpringBootApplication)
     Agents.java                     # @Component regex part parser (P3 integration boundary)
     controller/
-      SosController.java            # REST endpoints & basic input validation
+      SosController.java            # Core 4 SOS REST endpoints
+      SosAlternativeController.java # Per-SOS alternative matches & technician decision endpoints
+      InventoryController.java      # Persistent inventory CRUD, search & alternative discovery
     service/
-      SosService.java               # Orchestrates SOS lifecycle & builds SosResponse
-      MatchingService.java          # Route matching, scoring & 30s wave slicing
-      OfferService.java             # Seller reply & offer acceptance + counter updates
+      SosService.java               # Orchestrates SOS lifecycle & builds SosResponse (@Transactional)
+      MatchingService.java          # Inventory & compatibility-backed matching + 30s wave slicing
+      OfferService.java             # Seller reply, technician-approval check & atomic stock reservation
+      InventoryService.java         # Inventory CRUD, normalization, validation & soft-delete
+      AlternativeDiscoveryService.java # Alternative comparison & per-SOS technician decisions
       CredibilityService.java       # Credibility score & platform fee tier calculations
     repository/
       SellerRepository.java         # Storage-agnostic seller repository interface
       SosRequestRepository.java     # Storage-agnostic SOS request repository interface
       OfferRepository.java          # Storage-agnostic offer repository interface
-      memory/
-        InMemorySellerRepository.java      # Seeded sample sellers (IDs 1–5)
-        InMemorySosRequestRepository.java  # Sequential ID assignment & request map
-        InMemoryOfferRepository.java       # Keyed by (requestId, sellerId)
+      RequestSellerRepository.java  # Storage-agnostic wave dispatch status contract
+      InventoryRepository.java      # Storage-agnostic inventory CRUD & atomic reservation contract
+      PartCompatibilityRepository.java # Storage-agnostic compatibility catalogue contract
+      SosMatchRepository.java       # Storage-agnostic match inspection & decision contract
+      jpa/
+        JpaConfig.java              # @Profile("!memory") JPA repository & entity scan config
+        SellerDataSeeder.java       # Idempotent seeder for demo sellers, metadata & compatibilities
+        JpaSellerRepository.java    # PostgreSQL/JPA adapter for SellerRepository
+        JpaSosRequestRepository.java# PostgreSQL/JPA adapter for SosRequestRepository
+        JpaOfferRepository.java     # PostgreSQL/JPA adapter for OfferRepository
+        JpaRequestSellerRepository.java # PostgreSQL/JPA adapter for RequestSellerRepository
+        JpaInventoryRepository.java # PostgreSQL/JPA adapter for InventoryRepository
+        JpaPartCompatibilityRepository.java # PostgreSQL/JPA adapter for PartCompatibilityRepository
+        JpaSosMatchRepository.java  # PostgreSQL/JPA adapter for SosMatchRepository
+        entity/                     # Persistent JPA entities (sellers, inventory_items, part_compatibilities, sos_requests, sos_matches, offers, request_sellers)
+      memory/                       # @Profile("memory") in-memory repositories (runs without PostgreSQL)
+        InMemorySellerRepository.java
+        InMemorySosRequestRepository.java
+        InMemoryOfferRepository.java
+        InMemoryRequestSellerRepository.java
+        InMemoryInventoryRepository.java
+        InMemoryPartCompatibilityRepository.java
+        InMemorySosMatchRepository.java
     model/
-      Seller.java                   # Seller domain entity
-      SosRequest.java               # SOS request entity & ranked match queue
+      Seller.java                   # Seller domain model
+      SosRequest.java               # SOS request domain model & ranked match queue
       Offer.java                    # Seller reply record (requestId, sellerId, yes, price)
       Match.java                    # Candidate match record (sellerId, route, score)
     dto/
@@ -115,8 +143,8 @@ backend/
 
 ### Layer Responsibilities
 - **Controller Layer (`sos.controller`):** Accepts HTTP requests, validates incoming fields (`text` non-blank), delegates to `SosService`, and returns DTO responses without business logic.
-- **Service Layer (`sos.service`):** Contains all matching, wave timing, credibility scoring, fee tiering, offer validation, and workflow orchestration.
-- **Repository Layer (`sos.repository`, `sos.repository.memory`):** Exposes storage-agnostic interfaces backed by temporary in-memory implementations so PostgreSQL/JPA adapters can replace them without changing service logic.
+- **Service Layer (`sos.service`):** Contains all matching, wave timing, credibility scoring, fee tiering, offer validation, transactional boundaries (`@Transactional`), and workflow orchestration, remaining independent of JPA and `EntityManager`.
+- **Repository Layer (`sos.repository`, `sos.repository.jpa`, `sos.repository.memory`):** Exposes storage-agnostic interfaces backed by PostgreSQL/Spring Data JPA adapters by default, or in-memory adapters under `--spring.profiles.active=memory`.
 - **Model Layer (`sos.model`):** Core domain entities and value records.
 - **DTO Layer (`sos.dto`):** Separates external JSON contracts from internal domain objects.
 - **Configuration Layer (`sos.config`):** Configures CORS allowed origins from environment configuration.
@@ -139,14 +167,16 @@ frontend/
     services/
       apiClient.js                  # Centralized fetch wrapper (VITE_API) & ApiError
       sosApi.js                     # Endpoints & response validation for the 4 SOS APIs
+      inventoryApi.js               # Endpoints for inventory CRUD, search, alternatives & technician decisions
     hooks/
       useSos.js                     # Session state, 3s active polling, duplicate-submit guard
     components/
       layout/                       # AppLayout, Sidebar, Topbar
       common/                       # Button, StatusBadge, ErrorMessage, ConfirmDialog, etc.
+      inventory/                    # InventoryCard, InventoryTable, InventoryForm, InventorySearch, AlternativeComparison, StockStatusBadge
       sos/                          # SosForm, SosRequestCard, RequestTimeline, OfferList, OfferCard
       seller/                       # SellerConsole, SellerReplyCard (Demo)
-    pages/                          # Dashboard, NewSos, ActiveRequest, SellerConsolePage, ApiTesting
+    pages/                          # Dashboard, NewSos, ActiveRequest, InventoryPage, InventorySearchPage, SellerConsolePage, ApiTesting
     styles/                         # variables.css, global.css, layout.css, components.css
 ```
 
@@ -161,7 +191,16 @@ Full request/response contracts and PowerShell `curl.exe` examples are documente
 | `POST` | `/sos` | Create an SOS request and return wave 1 matched offers |
 | `GET` | `/sos/{id}` | Retrieve live SOS status, elapsed seconds, and unlocked wave offers |
 | `POST` | `/sos/{id}/reply` | Submit a pinged seller's `yes`/`no` response and price |
-| `POST` | `/sos/{id}/accept/{seller}` | Accept a seller's `yes` offer, reveal name, and update credibility |
+| `POST` | `/sos/{id}/accept/{seller}` | Accept a seller's `yes` offer, reserve 1 unit atomically, reveal name, and update credibility |
+| `POST` | `/inventory` | Create a persistent seller inventory record |
+| `GET` | `/inventory/seller/{sellerId}` | List a seller's inventory (`?includeInactive=false`) |
+| `GET` | `/inventory/search` | Search active, in-stock inventory by normalized `partNumber` (masked suppliers) |
+| `GET` | `/inventory/alternatives` | Discover compatible alternatives, specification differences & masked stock |
+| `GET` | `/inventory/{id}` | Retrieve a single inventory item by ID |
+| `PATCH` | `/inventory/{id}` | Partially update or reactivate (`active: true`) an inventory item |
+| `DELETE` | `/inventory/{id}` | Soft-delete an inventory item (`active = false`) |
+| `GET` | `/sos/{id}/alternatives` | Inspect alternative matches & specification differences for an SOS request |
+| `POST` | `/sos/{id}/matches/{matchId}/decision` | Record demo technician `APPROVE` / `REJECT` decision for a potential alternative |
 
 ---
 
@@ -177,13 +216,39 @@ npm -v           # Expected: npm
 git --version    # Expected: Git
 ```
 
+### Start Local PostgreSQL (Docker Desktop)
+Copy `.env.example` to `.env` (never commit `.env` with real secrets), then start PostgreSQL from the repository root:
+```powershell
+Copy-Item .env.example .env
+docker compose up -d postgres
+```
+
+Useful PostgreSQL container commands:
+```powershell
+docker compose logs postgres   # View PostgreSQL startup and query logs
+docker compose down            # Stop container while preserving data volume
+```
+
+> **Important:** Do **not** run `docker compose down -v` when normal development data should be retained, because `-v` removes the persistent Docker volume (`partsaathi_pgdata`).
+
 ### Run Backend (Terminal 1)
+With PostgreSQL running (default JPA profile):
 ```powershell
 cd backend
 mvn clean compile
 mvn spring-boot:run
 ```
+Or, to run without PostgreSQL using the temporary in-memory profile:
+```powershell
+cd backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=memory"
+```
 Backend starts at `http://localhost:8080`.
+
+#### Schema Management Note
+- Local development and initial deployment use `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` (non-destructive; never `create` or `create-drop`).
+- `ddl-auto=update` is **not** a replacement for versioned database migrations (e.g., Flyway or Liquibase) for long-term schema evolution.
+- Set `SPRING_JPA_DDL_AUTO=validate` in production **only after** the production schema has been initialized.
 
 ### Run Frontend (Terminal 2)
 ```powershell
@@ -193,9 +258,11 @@ npm run dev
 ```
 Frontend starts at `http://localhost:5173`.
 
-### Production Frontend Build
+### Production Frontend Build (Judge / Presentation Mode)
 ```powershell
 cd frontend
+$env:VITE_APP_MODE="judge"
+$env:VITE_API="https://your-backend-domain.example.com"
 npm run build
 ```
 
@@ -205,9 +272,18 @@ npm run build
 
 | Variable | Side | Default | Purpose |
 |---|---|---|---|
+| `POSTGRES_DB` | Docker / DB | `partsaathi` | PostgreSQL database name in `docker-compose.yml` |
+| `POSTGRES_USER` | Docker / DB | `partsaathi` | PostgreSQL username in `docker-compose.yml` |
+| `POSTGRES_PASSWORD` | Docker / DB | `change_me_local` | PostgreSQL password (override in `.env`; never commit secrets) |
+| `POSTGRES_PORT` | Docker / DB | `5432` | Host port mapped to PostgreSQL container port `5432` |
+| `SPRING_DATASOURCE_URL` | Backend | `jdbc:postgresql://localhost:5432/partsaathi` | JDBC URL for PostgreSQL (`application.properties`) |
+| `SPRING_DATASOURCE_USERNAME` | Backend | `partsaathi` | Database username (`application.properties`) |
+| `SPRING_DATASOURCE_PASSWORD` | Backend | `change_me_local` | Database password (`application.properties`) |
+| `SPRING_JPA_DDL_AUTO` | Backend | `update` | Hibernate schema mode (`update` for dev/initial setup; `validate` after prod schema init) |
 | `PORT` | Backend | `8080` | HTTP server port (`application.properties`) |
 | `FRONTEND_URL` | Backend | `http://localhost:5173` | Allowed CORS origin in `WebConfig.java` (set to Vercel URL without trailing slash in production) |
-| `VITE_API` | Frontend | `http://localhost:8080` | Base URL for backend API requests in `apiClient.js` (public build-time variable; never store secrets in `VITE_*`) |
+| `VITE_API` | Frontend | `http://localhost:8080` (dev) / required in `judge` mode | Base URL for backend API requests in `apiClient.js` (public build-time variable; never displayed in Judge Mode or shipped with hardcoded `localhost` when `VITE_APP_MODE=judge`) |
+| `VITE_APP_MODE` | Frontend | `development` | Set to `judge` for presentation mode (hides API Testing, backend URLs, diagnostic badges, and dev banners) |
 
 ---
 
@@ -222,15 +298,22 @@ npm run build
 
 ---
 
+## Deployment Considerations
+
+- **Database Schema & Migrations:** `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` is convenient for hackathon iteration and initial PostgreSQL schema creation, but **is not a substitute for versioned migrations** (Flyway/Liquibase) once production tables contain live customer data. Switch to `SPRING_JPA_DDL_AUTO=validate` after production schema initialization.
+- **Authentication & Access Control:** Supplier inventory selection (`InventoryPage`), seller replies (`SellerConsole`), and technician alternative decisions (`POST /sos/{id}/matches/{matchId}/decision`) are **demonstration workflows** until real supplier/technician authentication and authorization are implemented. Response masking (`"Seller <id>"`) protects UI display privacy and does not replace server-side auth.
+- **Concurrency & Stock Integrity:** Offer acceptance uses conditional database updates (`WHERE accepted_seller_id IS NULL` and `WHERE id = :id AND active = true AND quantity >= 1`) inside `@Transactional` boundaries so concurrent final-unit reservations roll back safely.
+- **CORS & Secrets:** Set `FRONTEND_URL` to the exact deployed frontend origin and supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` via environment secrets (never commit `.env`).
+
 ## Current Limitations
 
-- **In-memory data only:** All SOS requests, offers, and updated seller counters are lost when the backend restarts.
-- **No seller authentication or inbox endpoint:** The Seller Console is a demo-only screen requiring an SOS request ID.
+- **No user/supplier/technician authentication:** Seller inventory management, Seller Console, and technician alternative approvals are demo-only workflows.
 - **No historical request listing endpoint:** Only individual requests can be fetched via `GET /sos/{id}`.
-- **Unimplemented integrations:** PostgreSQL/JPA, Gemini AI text/photo parsing, WhatsApp Cloud API messaging, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
+- **Unimplemented integrations:** Gemini AI text/photo parsing, WhatsApp Cloud API messaging, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
 
 ## Planned Future Improvements
 
-- **Phase 1 (Persistence):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, and `OfferRepository`.
+- **Phase 1 (Persistence - Implemented):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, `OfferRepository`, and `RequestSellerRepository`, with `memory` profile preserved for PostgreSQL-free runs.
+- **Phase 1B (Inventory Intelligence & Alternative Discovery - Implemented):** Persistent JSONB inventory CRUD, soft deletion, `part_compatibilities` catalogue, per-SOS technician approval/rejection gating, `MatchingService` integration, atomic stock reservation, and React Inventory Management + Part Discovery pages.
 - **Phase 2 (Messaging & AI):** Gemini-assisted part extraction/photo label reading and WhatsApp Cloud API seller notifications (retaining the in-app Seller Console and regex parser as fallbacks).
 - **Phase 3 (Fulfillment & Trust):** Backup Circle priority matching, simulated payment protection states, simulated rider tracking with 4-digit OTP closure, listings/rent-in, and demand trends.

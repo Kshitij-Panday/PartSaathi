@@ -1,34 +1,51 @@
 import { useEffect, useState } from "react";
 import AppLayout from "./components/layout/AppLayout.jsx";
+import { IS_JUDGE_MODE } from "./config/appMode.js";
 import { useSos } from "./hooks/useSos.js";
 import ActiveRequest from "./pages/ActiveRequest.jsx";
 import ApiTesting from "./pages/ApiTesting.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import InventoryPage from "./pages/InventoryPage.jsx";
+import InventorySearchPage from "./pages/InventorySearchPage.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
 
-const PAGE_META = {
+const BASE_PAGE_META = {
   dashboard: {
     title: "Overview Dashboard",
     subtitle: "PartSaathi · Industrial Spare Parts Discovery & Emergency Procurement",
   },
   "new-sos": {
     title: "Raise Emergency SOS",
-    subtitle: "Broadcast a stopped-line spare part request to nearby sellers",
+    subtitle: "Broadcast a stopped-line spare part request to nearby suppliers",
   },
   active: {
     title: "Active SOS Workspace",
-    subtitle: "Live seller waves, rescue routes, quotes, and offer acceptance",
+    subtitle: "Live supplier waves, matching routes, quotes, and offer acceptance",
+  },
+  inventory: {
+    title: "Supplier Inventory Workspace",
+    subtitle: "Manage spare-part availability, technical specifications, and stock status",
+  },
+  "inventory-search": {
+    title: "Part & Alternative Search",
+    subtitle: "Search exact supplier inventory, compare specifications, and review alternatives",
   },
   "seller-console": {
-    title: "Demo Seller Console",
-    subtitle: "Development & demo interface for submitting seller Yes/No responses",
-  },
-  "api-testing": {
-    title: "API Testing",
-    subtitle: "Inspect live Spring Boot endpoints, HTTP status codes, and JSON payloads",
+    title: "Supplier Response Workspace",
+    subtitle: "Respond to active SOS requests with spare-part availability and quotes",
   },
 };
+
+const PAGE_META = IS_JUDGE_MODE
+  ? BASE_PAGE_META
+  : {
+      ...BASE_PAGE_META,
+      "api-testing": {
+        title: "API Testing",
+        subtitle: "Inspect live Spring Boot endpoints, HTTP status codes, and JSON payloads",
+      },
+    };
 
 function readPageFromHash() {
   const hash = window.location.hash.replace(/^#/, "");
@@ -70,7 +87,7 @@ export default function App() {
     }
   }
 
-  const meta = PAGE_META[currentPage];
+  const meta = PAGE_META[currentPage] || PAGE_META.dashboard;
 
   return (
     <AppLayout
@@ -84,6 +101,7 @@ export default function App() {
       {currentPage === "dashboard" && (
         <Dashboard
           activeRequest={sos.activeRequest}
+          activeAlternatives={sos.activeAlternatives}
           sessionRequests={sos.sessionRequests}
           onNavigate={navigate}
           onSelectSessionRequest={handleSelectSessionRequest}
@@ -103,6 +121,7 @@ export default function App() {
       {currentPage === "active" && (
         <ActiveRequest
           activeRequest={sos.activeRequest}
+          activeAlternatives={sos.activeAlternatives}
           loading={sos.loading}
           submitting={sos.submitting}
           error={sos.error}
@@ -117,9 +136,20 @@ export default function App() {
         />
       )}
 
+      {currentPage === "inventory" && <InventoryPage onNavigate={navigate} />}
+
+      {currentPage === "inventory-search" && (
+        <InventorySearchPage
+          activeRequest={sos.activeRequest}
+          onRefreshSos={sos.refreshRequest}
+          onNavigate={navigate}
+        />
+      )}
+
       {currentPage === "seller-console" && (
         <SellerConsolePage
           activeRequest={sos.activeRequest}
+          activeAlternatives={sos.activeAlternatives}
           sessionRequests={sos.sessionRequests}
           loading={sos.loading}
           submitting={sos.submitting}
@@ -130,7 +160,7 @@ export default function App() {
         />
       )}
 
-      {currentPage === "api-testing" && (
+      {!IS_JUDGE_MODE && currentPage === "api-testing" && (
         <ApiTesting
           activeRequest={sos.activeRequest}
           apiConnected={sos.apiConnected}

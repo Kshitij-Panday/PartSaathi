@@ -1,4 +1,5 @@
 import SosForm from "../components/sos/SosForm.jsx";
+import { IS_JUDGE_MODE } from "../config/appMode.js";
 
 export default function NewSos({ submitting, error, onClearError, onCreateSos, onCreated }) {
   async function handleSubmit(payload) {
@@ -25,15 +26,16 @@ export default function NewSos({ submitting, error, onClearError, onCreateSos, o
         <h3 className="card-title">What Happens Next</h3>
         <div className="grid-3">
           <div>
-            <strong style={{ fontSize: "13px" }}>1. Part Extraction</strong>
+            <strong style={{ fontSize: "13px" }}>1. Part Identification</strong>
             <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "4px" }}>
-              Your message is parsed for standard part codes and matched against local sample sellers.
+              Your requirement is parsed for standard part codes and matched against{" "}
+              {IS_JUDGE_MODE ? "available supplier inventory." : "persistent supplier inventory."}
             </p>
           </div>
           <div>
             <strong style={{ fontSize: "13px" }}>2. Wave 1 Dispatch</strong>
             <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "4px" }}>
-              Up to 3 sellers (best of exact, equivalent, and repair routes) are returned immediately.
+              Up to 3 suppliers (exact stock, verified equivalents, and repair routes) are unlocked immediately; potential alternatives await technician review.
             </p>
           </div>
           <div>

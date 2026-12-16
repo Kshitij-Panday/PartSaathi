@@ -32,3 +32,9 @@ Thumbs.db
 *.log
 *.tmp
 *.bak
+
+# All environment variants
+.env.*
+!.env.example
+
+/backup/

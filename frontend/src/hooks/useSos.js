@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../services/apiClient.js";
+import { getSosAlternatives as getSosAlternativesApi } from "../services/inventoryApi.js";
 import {
   acceptOffer as acceptOfferApi,
   createSos as createSosApi,
@@ -34,6 +35,7 @@ function readSessionRequestId() {
 
 export function useSos() {
   const [activeRequest, setActiveRequest] = useState(null);
+  const [activeAlternatives, setActiveAlternatives] = useState(null);
   const [sessionRequests, setSessionRequests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +46,20 @@ export function useSos() {
 
   const submittingRef = useRef(false);
   const pollingInFlightRef = useRef(false);
+
+  const syncAlternatives = useCallback(async (sosId) => {
+    if (!sosId) {
+      setActiveAlternatives(null);
+      return null;
+    }
+    try {
+      const res = await getSosAlternativesApi(sosId);
+      setActiveAlternatives(res.data);
+      return res.data;
+    } catch {
+      return null;
+    }
+  }, []);
 
   const recordSuccess = useCallback((result, { setAsActive = true } = {}) => {
     const sos = result.data;
@@ -62,6 +78,7 @@ export function useSos() {
     if (setAsActive) {
       setActiveRequest(sos);
       saveSessionRequestId(sos.id);
+      syncAlternatives(sos.id);
     }
 
     setSessionRequests((prev) => {
@@ -83,7 +100,7 @@ export function useSos() {
     });
 
     return sos;
-  }, []);
+  }, [syncAlternatives]);
 
   const recordError = useCallback((err, method, path) => {
     const message = err?.message || "An unexpected error occurred.";
@@ -254,6 +271,7 @@ export function useSos() {
 
   return {
     activeRequest,
+    activeAlternatives,
     sessionRequests,
     loading,
     submitting,
@@ -268,5 +286,6 @@ export function useSos() {
     loadRequestIntoConsole,
     submitReply,
     acceptOffer,
+    syncAlternatives,
   };
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IS_JUDGE_MODE } from "../../config/appMode.js";
 import Button from "../common/Button.jsx";
 import ErrorMessage from "../common/ErrorMessage.jsx";
 import { AlertIcon, SosBoltIcon } from "../common/Icons.jsx";
@@ -42,7 +43,7 @@ export default function SosForm({ submitting, error, onClearError, onSubmit }) {
           </div>
           <h2 className="card-title">Describe the Missing Spare Part</h2>
           <p className="card-subtitle">
-            PartSaathi extracts the part identifier and dispatches wave 1 across exact, equivalent, and repair routes.
+            PartSaathi identifies the spare part and dispatches Wave 1 across exact inventory, verified equivalents, and repair routes.
           </p>
         </div>
       </div>
@@ -105,7 +106,13 @@ export default function SosForm({ submitting, error, onClearError, onSubmit }) {
 
       <div className="row-between" style={{ paddingTop: "6px" }}>
         <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-          Submits directly to <code className="mono">POST /sos</code>
+          {IS_JUDGE_MODE ? (
+            "Matches nearby supplier inventory and opens timed supplier waves"
+          ) : (
+            <>
+              Submits directly to <code className="mono">POST /sos</code>
+            </>
+          )}
         </span>
         <Button type="submit" variant="sos" size="lg" loading={submitting}>
           <SosBoltIcon size={17} />

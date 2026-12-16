@@ -3,14 +3,18 @@ import EmptyState from "../components/common/EmptyState.jsx";
 import {
   ActivityIcon,
   CheckCircleIcon,
+  PackageIcon,
   SosBoltIcon,
   StoreIcon,
   TerminalIcon,
 } from "../components/common/Icons.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
+import { IS_JUDGE_MODE } from "../config/appMode.js";
+import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../utils/routeLabel.js";
 
 export default function Dashboard({
   activeRequest,
+  activeAlternatives,
   sessionRequests,
   onNavigate,
   onSelectSessionRequest,
@@ -19,6 +23,11 @@ export default function Dashboard({
     activeRequest?.accepted != null
       ? activeRequest.offers.find((o) => o.seller === activeRequest.accepted)
       : null;
+
+  const altBySeller = indexAlternativesBySeller(activeAlternatives);
+  const acceptedRoute = acceptedOffer
+    ? resolveOfferRouteDisplay(acceptedOffer, altBySeller[acceptedOffer.seller])
+    : null;
 
   const yesOffersCount = activeRequest
     ? activeRequest.offers.filter((o) => o.reply?.yes).length
@@ -31,7 +40,7 @@ export default function Dashboard({
           <div className="hero-kicker">PartSaathi · Industrial Emergency Procurement</div>
           <h2 className="hero-title">Resolve Factory Line-Down Parts Fast</h2>
           <p className="hero-desc">
-            Broadcast urgent spare-part requirements across nearby factories, dealers, and repair shops in timed waves — covering exact parts, approved equivalents, and repair routes.
+            Broadcast urgent spare-part requirements across nearby factories, dealers, and repair shops in timed waves — covering exact parts, verified equivalents, technician-reviewed potential alternatives, and repair routes.
           </p>
         </div>
         <Button variant="sos" size="lg" onClick={() => onNavigate("new-sos")}>
@@ -41,7 +50,7 @@ export default function Dashboard({
       </section>
 
       {activeRequest ? (
-        <section className="card stack" aria-label="Current Session SOS Summary">
+        <section className="card stack" aria-label="Current SOS Summary">
           <div className="row-between">
             <div className="row">
               <h3 className="card-title tabular">
@@ -50,7 +59,7 @@ export default function Dashboard({
               <StatusBadge variant={activeRequest.accepted != null ? "accepted" : "active"}>
                 {activeRequest.accepted != null ? "Accepted" : "Active — Searching"}
               </StatusBadge>
-              <StatusBadge variant="neutral">Session State</StatusBadge>
+              {!IS_JUDGE_MODE && <StatusBadge variant="neutral">Session State</StatusBadge>}
             </div>
             <Button variant="primary" size="sm" onClick={() => onNavigate("active")}>
               <ActivityIcon size={15} />
@@ -84,13 +93,13 @@ export default function Dashboard({
             </div>
 
             <div className="stat-card">
-              <span className="stat-label">Accepted Seller</span>
+              <span className="stat-label">Accepted Supplier</span>
               <span className="stat-value" style={{ fontSize: "17px" }}>
                 {acceptedOffer ? acceptedOffer.name : "Pending"}
               </span>
               <span className="stat-note">
                 {acceptedOffer
-                  ? `${acceptedOffer.route} · ${acceptedOffer.km} km · ₹${acceptedOffer.reply?.price ?? "—"}`
+                  ? `${acceptedRoute.label} · ${acceptedOffer.km} km · ₹${acceptedOffer.reply?.price ?? "—"}`
                   : "Awaiting buyer acceptance"}
               </span>
             </div>
@@ -101,7 +110,7 @@ export default function Dashboard({
               <div className="row" style={{ gap: "8px" }}>
                 <CheckCircleIcon size={17} />
                 <span>
-                  Confirmed with <strong>{acceptedOffer.name}</strong> ({acceptedOffer.route},{" "}
+                  Confirmed with <strong>{acceptedOffer.name}</strong> ({acceptedRoute.label},{" "}
                   {acceptedOffer.km} km, credibility {acceptedOffer.credibility}) at{" "}
                   <strong>₹{acceptedOffer.reply?.price ?? "—"}</strong>.
                 </span>
@@ -112,7 +121,7 @@ export default function Dashboard({
       ) : (
         <EmptyState
           icon={<SosBoltIcon size={22} />}
-          title="No Active SOS Request in This Session"
+          title="No Active SOS Request Selected"
           description="Raise an emergency SOS when a machine or production line stops, or load an existing request ID in the Active SOS Workspace."
           action={
             <div className="row">
@@ -135,7 +144,7 @@ export default function Dashboard({
             <h3 className="card-title">Active SOS Workspace</h3>
           </div>
           <p className="card-subtitle">
-            Monitor live seller waves, route matches (exact, equivalent, repair), credibility scores, and accept incoming quotes.
+            Monitor live supplier waves, route matches, credibility scores, technician alternative reviews, and accept incoming quotes.
           </p>
           <div>
             <Button variant="secondary" size="sm" onClick={() => onNavigate("active")}>
@@ -146,33 +155,53 @@ export default function Dashboard({
 
         <div className="card stack">
           <div className="row">
-            <StoreIcon size={18} />
-            <h3 className="card-title">Demo Seller Console</h3>
+            <PackageIcon size={18} />
+            <h3 className="card-title">Supplier Inventory Workspace</h3>
           </div>
           <p className="card-subtitle">
-            Simulate seller Yes/No responses and prices against any open SOS request ID while chat channels are offline.
+            Manage supplier spare-part inventory, technical specifications, stock availability, and search alternative components.
           </p>
-          <div>
-            <Button variant="secondary" size="sm" onClick={() => onNavigate("seller-console")}>
-              Open Demo Console
+          <div className="row">
+            <Button variant="secondary" size="sm" onClick={() => onNavigate("inventory")}>
+              Manage Inventory
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("inventory-search")}>
+              Part Search
             </Button>
           </div>
         </div>
 
-        <div className="card stack">
-          <div className="row">
-            <TerminalIcon size={18} />
-            <h3 className="card-title">API Testing</h3>
+        {IS_JUDGE_MODE ? (
+          <div className="card stack">
+            <div className="row">
+              <StoreIcon size={18} />
+              <h3 className="card-title">Supplier Response Workspace</h3>
+            </div>
+            <p className="card-subtitle">
+              Respond to active SOS requests with spare-part availability and pricing quotes across matched suppliers.
+            </p>
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => onNavigate("seller-console")}>
+                Open Response Workspace
+              </Button>
+            </div>
           </div>
-          <p className="card-subtitle">
-            Inspect raw HTTP statuses and JSON payloads for all four active Spring Boot endpoints.
-          </p>
-          <div>
-            <Button variant="secondary" size="sm" onClick={() => onNavigate("api-testing")}>
-              Open API Console
-            </Button>
+        ) : (
+          <div className="card stack">
+            <div className="row">
+              <TerminalIcon size={18} />
+              <h3 className="card-title">API Testing</h3>
+            </div>
+            <p className="card-subtitle">
+              Inspect raw HTTP statuses and JSON payloads for the core Spring Boot SOS endpoints.
+            </p>
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => onNavigate("api-testing")}>
+                Open API Console
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="grid-2">
@@ -190,27 +219,32 @@ export default function Dashboard({
             }}
           >
             <li>
-              <strong>Raise SOS:</strong> Submit a part description or code. PartSaathi extracts the part identifier via <code className="mono">POST /sos</code>.
+              <strong>Raise SOS:</strong> Submit a part description or code. PartSaathi identifies the requested component
+              {IS_JUDGE_MODE ? "." : <> via <code className="mono">POST /sos</code>.</>}
             </li>
             <li>
-              <strong>Three Rescue Routes in Waves:</strong> Wave 1 selects the highest-ranked exact, equivalent, and repair-shop candidates (3 sellers per 30s wave).
+              <strong>Rescue Routes in Waves:</strong> Wave 1 prioritizes the highest-ranked exact inventory, verified equivalent, and repair-shop candidates (3 suppliers per 30s wave).
             </li>
             <li>
-              <strong>Seller Quotes:</strong> Sellers confirm availability with a quote price (or an honest No) via <code className="mono">POST /sos/&#123;id&#125;/reply</code>.
+              <strong>Technical Alternative Review:</strong> Potential functional alternatives display specification differences and are held until a technician approves them for that SOS request.
             </li>
             <li>
-              <strong>Accept &amp; Update Credibility:</strong> Accepting an offer via <code className="mono">POST /sos/&#123;id&#125;/accept/&#123;seller&#125;</code> reveals the seller&rsquo;s identity and updates reliability scores.
+              <strong>Quotes &amp; Atomic Reservation:</strong> Suppliers confirm availability and pricing; accepting an offer reserves inventory, reveals supplier identity, and updates reliability scores.
             </li>
           </ol>
         </section>
 
         <section className="card stack">
           <div className="row-between">
-            <h3 className="card-title">Session vs. Backend Scope</h3>
-            <StatusBadge variant="neutral">In-Memory Backend</StatusBadge>
+            <h3 className="card-title">
+              {IS_JUDGE_MODE ? "Evaluation Environment & Recent Requests" : "Session vs. Backend Scope"}
+            </h3>
+            {!IS_JUDGE_MODE && <StatusBadge variant="neutral">PostgreSQL / JPA</StatusBadge>}
           </div>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-            The backend currently stores SOS requests and sample sellers in memory and exposes the 4 core SOS workflow endpoints. Requests listed below reflect only your current browser session ({sessionRequests.length} tracked).
+            {IS_JUDGE_MODE
+              ? "This evaluation environment uses sample supplier data and simulated supplier interactions. Live supplier onboarding and logistics integrations are not connected."
+              : `Requests listed below reflect SOS requests opened or created during this browser session (${sessionRequests.length} tracked).`}
           </p>
           {sessionRequests.length > 0 && (
             <div className="row">
@@ -226,9 +260,11 @@ export default function Dashboard({
               ))}
             </div>
           )}
-          <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-            Not yet implemented on backend: historical request listing API, PostgreSQL persistence, seller authentication, delivery rider/OTP tracking, and WhatsApp/Gemini integration.
-          </p>
+          {!IS_JUDGE_MODE && (
+            <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+              Developer mode active: API Testing console and backend diagnostic details are visible. Set <code className="mono">VITE_APP_MODE=judge</code> for presentation mode.
+            </p>
+          )}
         </section>
       </div>
     </div>

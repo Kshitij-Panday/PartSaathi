@@ -2,6 +2,7 @@ import SellerConsole from "../components/seller/SellerConsole.jsx";
 
 export default function SellerConsolePage({
   activeRequest,
+  activeAlternatives,
   sessionRequests,
   loading,
   submitting,
@@ -13,6 +14,7 @@ export default function SellerConsolePage({
   return (
     <SellerConsole
       activeRequest={activeRequest}
+      activeAlternatives={activeAlternatives}
       sessionRequests={sessionRequests}
       loading={loading}
       submitting={submitting}

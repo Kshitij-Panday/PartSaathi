@@ -3,6 +3,7 @@ import Button from "../common/Button.jsx";
 import ErrorMessage from "../common/ErrorMessage.jsx";
 import { AlertIcon, SosBoltIcon } from "../common/Icons.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
+import PartLabelOcrInput from "./PartLabelOcrInput.jsx";
 
 const EXAMPLE_PARTS = [
   "Need SKF bearing 6205-2RS urgently.",
@@ -54,9 +55,17 @@ export default function SosForm({ submitting, error, onClearError, onSubmit }) {
         }}
       />
 
+      <PartLabelOcrInput
+        disabled={submitting}
+        onApplyConfirmedText={(confirmedText) => {
+          setText(confirmedText);
+          setValidationError("");
+        }}
+      />
+
       <div className="field">
         <label className="field-label" htmlFor="sos-part-input">
-          Spare-part requirement
+          Spare-part requirement (manual entry or confirmed OCR)
         </label>
         <textarea
           id="sos-part-input"

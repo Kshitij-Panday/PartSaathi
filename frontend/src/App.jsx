@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import AppLayout from "./components/layout/AppLayout.jsx";
+import LoadingSpinner from "./components/common/LoadingSpinner.jsx";
 import { useSos } from "./hooks/useSos.js";
 import ActiveRequest from "./pages/ActiveRequest.jsx";
 import ApiTesting from "./pages/ApiTesting.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
+
+const OcrSpike = lazy(() => import("./pages/OcrSpike.jsx"));
 
 const PAGE_META = {
   dashboard: {
@@ -27,6 +30,10 @@ const PAGE_META = {
   "api-testing": {
     title: "API Testing",
     subtitle: "Inspect live Spring Boot endpoints, HTTP status codes, and JSON payloads",
+  },
+  "ocr-spike": {
+    title: "PaddleOCR Spike (Isolated)",
+    subtitle: "Feasibility test page — not connected to SOS workflow",
   },
 };
 
@@ -144,6 +151,18 @@ export default function App() {
           onSubmitReply={sos.submitReply}
           onAcceptOffer={sos.acceptOffer}
         />
+      )}
+
+      {currentPage === "ocr-spike" && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <LoadingSpinner label="Loading isolated PaddleOCR test page..." />
+            </div>
+          }
+        >
+          <OcrSpike />
+        </Suspense>
       )}
     </AppLayout>
   );

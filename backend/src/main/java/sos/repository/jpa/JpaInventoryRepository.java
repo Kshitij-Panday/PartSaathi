@@ -113,8 +113,10 @@ public class JpaInventoryRepository implements InventoryRepository {
   }
 
   @Override
-  public boolean reserveOneUnit(int inventoryItemId) {
-    return inventoryRepository.reserveOneUnit(inventoryItemId, Instant.now()) == 1;
+  public boolean reserveOneUnit(int inventoryItemId, int sellerId, String normalizedPartNumber) {
+    return inventoryRepository.reserveOneUnit(
+            inventoryItemId, sellerId, normalizedPartNumber, Instant.now())
+        == 1;
   }
 
   private InventoryItem toDomain(InventoryItemEntity entity) {

@@ -24,6 +24,13 @@ public record Match(
     this(null, sellerId, null, route, score, null, null, false, null, null, null, false);
   }
 
+  public Match withStockReserved() {
+    return new Match(
+        id, sellerId, inventoryItemId, route, score, matchedPartNumber,
+        compatibilityClassification, approvalRequired, technicianDecision,
+        decisionNotes, decidedAt, true);
+  }
+
   public boolean isDispatchEligible() {
     return !approvalRequired || "APPROVE".equals(technicianDecision);
   }

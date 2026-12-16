@@ -42,6 +42,12 @@ interface SpringDataInventoryRepository extends JpaRepository<InventoryItemEntit
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       "UPDATE InventoryItemEntity i SET i.quantity = i.quantity - 1, i.updatedAt = :now "
-          + "WHERE i.id = :id AND i.active = true AND i.quantity >= 1")
-  int reserveOneUnit(@Param("id") int id, @Param("now") Instant now);
+          + "WHERE i.id = :id AND i.seller.id = :sellerId "
+          + "AND i.normalizedPartNumber = :normalizedPartNumber "
+          + "AND i.active = true AND i.quantity >= 1")
+  int reserveOneUnit(
+      @Param("id") int id,
+      @Param("sellerId") int sellerId,
+      @Param("normalizedPartNumber") String normalizedPartNumber,
+      @Param("now") Instant now);
 }

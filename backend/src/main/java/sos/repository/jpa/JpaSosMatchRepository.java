@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.Match;
+import sos.repository.InventoryRepository;
 import sos.repository.SosMatchRepository;
 import sos.repository.jpa.entity.RequestSellerEntity;
 import sos.repository.jpa.entity.SellerEntity;
@@ -23,16 +24,19 @@ public class JpaSosMatchRepository implements SosMatchRepository {
   private final SpringDataSosRequestRepository sosRequestRepository;
   private final SpringDataSellerRepository sellerRepository;
   private final SpringDataRequestSellerRepository requestSellerRepository;
+  private final InventoryRepository inventoryRepository;
 
   public JpaSosMatchRepository(
       SpringDataSosMatchRepository matchRepository,
       SpringDataSosRequestRepository sosRequestRepository,
       SpringDataSellerRepository sellerRepository,
-      SpringDataRequestSellerRepository requestSellerRepository) {
+      SpringDataRequestSellerRepository requestSellerRepository,
+      InventoryRepository inventoryRepository) {
     this.matchRepository = matchRepository;
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.requestSellerRepository = requestSellerRepository;
+    this.inventoryRepository = inventoryRepository;
   }
 
   @Override
@@ -94,13 +98,18 @@ public class JpaSosMatchRepository implements SosMatchRepository {
   }
 
   @Override
-  public void markStockReserved(int matchId) {
-    matchRepository.markStockReserved(matchId);
-  }
+  public boolean claimAndReserveForAcceptance(int requestId, Match match) {
+    SellerEntity acceptedSeller = sellerRepository.getReferenceById(match.sellerId());
+    if (sosRequestRepository.claimOpenRequest(requestId, acceptedSeller) != 1) {
+      return false;
+    }
 
-  @Override
-  public boolean tryClaimOpenRequestForAcceptance(int requestId, int acceptedSellerId) {
-    SellerEntity acceptedSeller = sellerRepository.getReferenceById(acceptedSellerId);
-    return sosRequestRepository.claimOpenRequest(requestId, acceptedSeller) == 1;
+    if (!"repair".equals(match.route())) {
+      inventoryRepository.reserveMatchedUnit(match);
+      if (matchRepository.markStockReserved(match.id()) != 1) {
+        throw new IllegalStateException("Matched inventory could not be marked reserved");
+      }
+    }
+    return true;
   }
 }

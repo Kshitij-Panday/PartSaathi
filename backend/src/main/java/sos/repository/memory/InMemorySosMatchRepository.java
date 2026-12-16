@@ -5,11 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.Match;
 import sos.model.SosRequest;
+import sos.repository.InventoryRepository;
 import sos.repository.SosMatchRepository;
 import sos.repository.SosRequestRepository;
 
@@ -21,10 +21,12 @@ import sos.repository.SosRequestRepository;
 public class InMemorySosMatchRepository implements SosMatchRepository {
 
   private final SosRequestRepository sosRequestRepository;
-  private final AtomicInteger fallbackMatchId = new AtomicInteger(1);
+  private final InventoryRepository inventoryRepository;
 
-  public InMemorySosMatchRepository(SosRequestRepository sosRequestRepository) {
+  public InMemorySosMatchRepository(
+      SosRequestRepository sosRequestRepository, InventoryRepository inventoryRepository) {
     this.sosRequestRepository = sosRequestRepository;
+    this.inventoryRepository = inventoryRepository;
   }
 
   @Override
@@ -53,6 +55,9 @@ public class InMemorySosMatchRepository implements SosMatchRepository {
         sosRequestRepository
             .findById(requestId)
             .orElseThrow(() -> new NoSuchElementException("Request not found"));
+    if (req.getAcceptedSellerId() != null) {
+      throw new IllegalStateException("Request is already accepted");
+    }
     List<Match> updated = new ArrayList<>();
     Match target = null;
     for (Match m : req.getQueue()) {
@@ -91,18 +96,34 @@ public class InMemorySosMatchRepository implements SosMatchRepository {
   }
 
   @Override
-  public synchronized void markStockReserved(int matchId) {
-    // No-op beyond in-memory queue
-  }
-
-  @Override
-  public synchronized boolean tryClaimOpenRequestForAcceptance(int requestId, int acceptedSellerId) {
+  public synchronized boolean claimAndReserveForAcceptance(int requestId, Match match) {
     SosRequest req = sosRequestRepository.findById(requestId).orElse(null);
     if (req == null || req.getAcceptedSellerId() != null) {
       return false;
     }
-    req.setAcceptedSellerId(acceptedSellerId);
-    sosRequestRepository.save(req);
+
+    // Decisions take this same monitor. A changed decision invalidates the caller's snapshot.
+    int index = req.getQueue().indexOf(match);
+    if (index < 0 || !match.isDispatchEligible()) {
+      return false;
+    }
+
+    List<Match> queue = req.getQueue();
+    if (!"repair".equals(match.route())) {
+      inventoryRepository.reserveMatchedUnit(match);
+      queue = new ArrayList<>(queue);
+      queue.set(index, match.withStockReserved());
+    }
+
+    // Publish acceptance only after reservation succeeds. Memory has no transaction rollback.
+    sosRequestRepository.save(
+        new SosRequest(
+            req.getId(),
+            req.getPart(),
+            req.getBuyerId(),
+            req.getStartTimeMillis(),
+            match.sellerId(),
+            queue));
     return true;
   }
 }

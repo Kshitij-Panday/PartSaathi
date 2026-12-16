@@ -122,9 +122,14 @@ public class InMemoryInventoryRepository implements InventoryRepository {
   }
 
   @Override
-  public synchronized boolean reserveOneUnit(int inventoryItemId) {
+  public synchronized boolean reserveOneUnit(
+      int inventoryItemId, int sellerId, String normalizedPartNumber) {
     InventoryItem current = items.get(inventoryItemId);
-    if (current == null || !current.active() || current.quantity() < 1) {
+    if (current == null
+        || current.sellerId() != sellerId
+        || !current.normalizedPartNumber().equals(normalizedPartNumber)
+        || !current.active()
+        || current.quantity() < 1) {
       return false;
     }
     items.put(

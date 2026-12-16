@@ -10,7 +10,6 @@ import sos.model.Match;
 import sos.model.Offer;
 import sos.model.Seller;
 import sos.model.SosRequest;
-import sos.repository.InventoryRepository;
 import sos.repository.OfferRepository;
 import sos.repository.SellerRepository;
 import sos.repository.SosMatchRepository;
@@ -27,7 +26,6 @@ public class OfferService {
   private final SellerRepository sellerRepository;
   private final OfferRepository offerRepository;
   private final SosMatchRepository sosMatchRepository;
-  private final InventoryRepository inventoryRepository;
   private final MatchingService matchingService;
 
   public OfferService(
@@ -35,13 +33,11 @@ public class OfferService {
       SellerRepository sellerRepository,
       OfferRepository offerRepository,
       SosMatchRepository sosMatchRepository,
-      InventoryRepository inventoryRepository,
       MatchingService matchingService) {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
     this.sosMatchRepository = sosMatchRepository;
-    this.inventoryRepository = inventoryRepository;
     this.matchingService = matchingService;
   }
 
@@ -65,25 +61,17 @@ public class OfferService {
     }
 
     Match match =
-        sosMatchRepository.findByRequestIdAndSellerId(requestId, sellerId).orElse(null);
-    if (match != null && match.approvalRequired() && !"APPROVE".equals(match.technicianDecision())) {
+        sosMatchRepository
+            .findByRequestIdAndSellerId(requestId, sellerId)
+            .orElseThrow(() -> new IllegalStateException("No open offer"));
+    if (!match.isDispatchEligible()) {
       throw new IllegalStateException(
           "Technician approval is required before accepting this potential alternative");
     }
 
-    boolean claimed = sosMatchRepository.tryClaimOpenRequestForAcceptance(requestId, sellerId);
+    boolean claimed = sosMatchRepository.claimAndReserveForAcceptance(requestId, match);
     if (!claimed) {
       throw new IllegalStateException("No open offer");
-    }
-
-    if (match != null && match.inventoryItemId() != null) {
-      boolean reserved = inventoryRepository.reserveOneUnit(match.inventoryItemId());
-      if (!reserved) {
-        throw new IllegalStateException("Insufficient stock to reserve matched inventory item");
-      }
-      if (match.id() != null) {
-        sosMatchRepository.markStockReserved(match.id());
-      }
     }
 
     List<Match> pinged = matchingService.getPingedMatches(request, System.currentTimeMillis());

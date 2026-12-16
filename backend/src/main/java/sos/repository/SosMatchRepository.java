@@ -20,7 +20,5 @@ public interface SosMatchRepository {
   Match recordTechnicianDecision(
       int requestId, int matchId, String decision, String notes, Instant decidedAt);
 
-  void markStockReserved(int matchId);
-
-  boolean tryClaimOpenRequestForAcceptance(int requestId, int acceptedSellerId);
+  boolean claimAndReserveForAcceptance(int requestId, Match match);
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
@@ -24,46 +24,61 @@ const SUPPLIERS = [
   { id: 5, label: "Factory E (Supplier #5 · factory · 6 km)" },
 ];
 
-export default function InventoryPage({ onNavigate }) {
-  const [sellerId, setSellerId] = useState(1);
-  const [includeInactive, setIncludeInactive] = useState(false);
+function SupplierInventoryWorkspace({
+  sellerId,
+  sellerLabel,
+  includeInactive,
+  refreshTick,
+  onLoadingChange,
+}) {
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [editingItem, setEditingItem] = useState(null);
   const [pendingDeactivate, setPendingDeactivate] = useState(null);
 
-  const selectedSeller = SUPPLIERS.find((s) => s.id === sellerId) || SUPPLIERS[0];
-
-  const loadInventory = useCallback(
-    async (targetSellerId = sellerId, showInactive = includeInactive) => {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await getSellerInventory(targetSellerId, {
-          includeInactive: showInactive,
-        });
-        setItems(res.data || []);
-      } catch (err) {
-        setError(err?.message || "Failed to load inventory.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [sellerId, includeInactive]
-  );
+  const mountedRef = useRef(true);
+  const readSeqRef = useRef(0);
+  const includeInactiveRef = useRef(includeInactive);
 
   useEffect(() => {
-    loadInventory(sellerId, includeInactive);
-  }, [sellerId, includeInactive, loadInventory]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
-  function handleSellerChange(nextId) {
-    setSellerId(Number(nextId));
-    setEditingItem(null);
-    setFeedback("");
-  }
+  useEffect(() => {
+    onLoadingChange(loading);
+  }, [loading, onLoadingChange]);
+
+  const loadInventory = useCallback(async () => {
+    const requestId = ++readSeqRef.current;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await getSellerInventory(sellerId, {
+        includeInactive: includeInactiveRef.current,
+      });
+      if (!mountedRef.current || requestId !== readSeqRef.current) return;
+      setItems(res.data || []);
+    } catch (err) {
+      if (!mountedRef.current || requestId !== readSeqRef.current) return;
+      setItems([]);
+      setError(err?.message || "Failed to load inventory.");
+    } finally {
+      if (mountedRef.current && requestId === readSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [sellerId]);
+
+  useEffect(() => {
+    includeInactiveRef.current = includeInactive;
+    loadInventory();
+  }, [loadInventory, includeInactive, refreshTick]);
 
   async function handleFormSubmit(formPayload) {
     setSubmitting(true);
@@ -80,17 +95,22 @@ export default function InventoryPage({ onNavigate }) {
           price: formPayload.price,
           specifications: formPayload.specifications,
         });
+        if (!mountedRef.current) return;
         setEditingItem(null);
         setFeedback(`Updated inventory item #${res.data.id} (${res.data.normalizedPartNumber}).`);
       } else {
         const res = await createInventoryItem(formPayload);
+        if (!mountedRef.current) return;
         setFeedback(`Added ${res.data.normalizedPartNumber} (ID #${res.data.id}) to supplier inventory.`);
       }
-      await loadInventory(sellerId, includeInactive);
+      await loadInventory();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err?.message || "Failed to save inventory item.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -101,6 +121,7 @@ export default function InventoryPage({ onNavigate }) {
     setFeedback("");
     try {
       const res = await deactivateInventoryItem(pendingDeactivate.id);
+      if (!mountedRef.current) return;
       setPendingDeactivate(null);
       if (editingItem?.id === res.data.id) {
         setEditingItem(null);
@@ -108,11 +129,14 @@ export default function InventoryPage({ onNavigate }) {
       setFeedback(
         `Deactivated ${res.data.normalizedPartNumber} (ID #${res.data.id}). Historical record retained as inactive.`
       );
-      await loadInventory(sellerId, includeInactive);
+      await loadInventory();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err?.message || "Failed to deactivate inventory item.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -122,13 +146,99 @@ export default function InventoryPage({ onNavigate }) {
     setFeedback("");
     try {
       const res = await updateInventoryItem(item.id, { active: true });
+      if (!mountedRef.current) return;
       setFeedback(`Reactivated ${res.data.normalizedPartNumber} (ID #${res.data.id}).`);
-      await loadInventory(sellerId, includeInactive);
+      await loadInventory();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err?.message || "Failed to reactivate inventory item.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
+  }
+
+  return (
+    <>
+      <InventoryCard items={items} />
+
+      <ErrorMessage message={error} onDismiss={() => setError("")} />
+
+      {feedback && (
+        <div className="alert alert-success" role="status">
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      <InventoryForm
+        sellerId={sellerId}
+        sellerLabel={sellerLabel}
+        editingItem={editingItem}
+        submitting={submitting}
+        onSubmit={handleFormSubmit}
+        onCancelEdit={() => setEditingItem(null)}
+      />
+
+      <section className="card stack">
+        <div className="row-between">
+          <div>
+            <h2 className="card-title">Supplier Inventory Catalog</h2>
+            {!IS_JUDGE_MODE && (
+              <p className="card-subtitle">
+                Live data from <code className="mono">GET /inventory/seller/{sellerId}</code>
+              </p>
+            )}
+          </div>
+          <span className="field-hint tabular">{items.length} item(s)</span>
+        </div>
+
+        {loading ? (
+          <LoadingSpinner label="Loading supplier inventory..." />
+        ) : (
+          <InventoryTable
+            items={items}
+            submitting={submitting}
+            onEdit={(item) => {
+              setEditingItem(item);
+              setFeedback("");
+              setError("");
+            }}
+            onRequestDeactivate={(item) => setPendingDeactivate(item)}
+            onReactivate={handleReactivate}
+          />
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeactivate)}
+        title="Confirm Inventory Deactivation"
+        description={
+          pendingDeactivate
+            ? `Deactivate ${pendingDeactivate.normalizedPartNumber} (ID #${pendingDeactivate.id})? Soft-deleted records remain retained as inactive and are excluded from search and SOS matching.`
+            : ""
+        }
+        confirmLabel="Deactivate Item"
+        variant="danger"
+        loading={submitting}
+        onConfirm={handleConfirmDeactivate}
+        onCancel={() => setPendingDeactivate(null)}
+      />
+    </>
+  );
+}
+
+export default function InventoryPage({ onNavigate }) {
+  const [sellerId, setSellerId] = useState(1);
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const selectedSeller = SUPPLIERS.find((s) => s.id === sellerId) || SUPPLIERS[0];
+
+  function handleSellerChange(nextId) {
+    setSellerId(Number(nextId));
+    setLoading(true);
   }
 
   return (
@@ -195,7 +305,7 @@ export default function InventoryPage({ onNavigate }) {
             variant="primary"
             size="sm"
             loading={loading}
-            onClick={() => loadInventory(sellerId, includeInactive)}
+            onClick={() => setRefreshTick((t) => t + 1)}
           >
             <RefreshIcon size={15} />
             Refresh
@@ -203,68 +313,14 @@ export default function InventoryPage({ onNavigate }) {
         </div>
       </section>
 
-      <InventoryCard items={items} />
-
-      <ErrorMessage message={error} onDismiss={() => setError("")} />
-
-      {feedback && (
-        <div className="alert alert-success" role="status">
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      <InventoryForm
+      {/* A supplier change drops drafts, confirmations and in-flight results together. */}
+      <SupplierInventoryWorkspace
+        key={sellerId}
         sellerId={sellerId}
         sellerLabel={selectedSeller.label}
-        editingItem={editingItem}
-        submitting={submitting}
-        onSubmit={handleFormSubmit}
-        onCancelEdit={() => setEditingItem(null)}
-      />
-
-      <section className="card stack">
-        <div className="row-between">
-          <div>
-            <h2 className="card-title">Supplier Inventory Catalog</h2>
-            {!IS_JUDGE_MODE && (
-              <p className="card-subtitle">
-                Live data from <code className="mono">GET /inventory/seller/{sellerId}</code>
-              </p>
-            )}
-          </div>
-          <span className="field-hint tabular">{items.length} item(s)</span>
-        </div>
-
-        {loading ? (
-          <LoadingSpinner label="Loading supplier inventory..." />
-        ) : (
-          <InventoryTable
-            items={items}
-            submitting={submitting}
-            onEdit={(item) => {
-              setEditingItem(item);
-              setFeedback("");
-              setError("");
-            }}
-            onRequestDeactivate={(item) => setPendingDeactivate(item)}
-            onReactivate={handleReactivate}
-          />
-        )}
-      </section>
-
-      <ConfirmDialog
-        open={Boolean(pendingDeactivate)}
-        title="Confirm Inventory Deactivation"
-        description={
-          pendingDeactivate
-            ? `Deactivate ${pendingDeactivate.normalizedPartNumber} (ID #${pendingDeactivate.id})? Soft-deleted records remain retained as inactive and are excluded from search and SOS matching.`
-            : ""
-        }
-        confirmLabel="Deactivate Item"
-        variant="danger"
-        loading={submitting}
-        onConfirm={handleConfirmDeactivate}
-        onCancel={() => setPendingDeactivate(null)}
+        includeInactive={includeInactive}
+        refreshTick={refreshTick}
+        onLoadingChange={setLoading}
       />
     </div>
   );

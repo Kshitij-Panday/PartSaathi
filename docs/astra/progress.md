@@ -27,9 +27,14 @@ Local loopback with separate, equally seeded PostgreSQL databases, 160 MiB Java 
 
 The short run had a higher p95. The longer run had a 0.50 ms higher median, 1.11 ms lower p95 and 8.3 MiB higher peak RSS. This is adequate for the next local stage. Deployment sizing still requires realistic inventory and concurrency.
 
+## Stage 2 · Supplier isolation verified
+
+Gemini 4 Hydrogen separated supplier state in `InventoryPage.jsx`. Switching now drops the previous supplier’s draft, edit, deactivation dialog, rows and totals. Only the current load updates the view. A late write can still finish at its original supplier, without refreshing or relabelling the new one.
+
+The [browser suite](../../frontend/tests/browser/README.md) ran against a production Vite build and a disposable Spring memory API. The original passed only the two CRUD scenarios. All 10 passed after the patch, including failed switch and retry, delayed successes and failures, switching during writes, filter races and loads at 390 and 1366 px. A successful write followed by a supplier switch dropped from four calls to three. CRUD stayed at 10 requests. The measured gzip bundle rose from 67,489 to 67,621 bytes. This UI fix does not supply server-side authorization.
+
 ## Prioritized work
 
-1. **P0** Isolate inventory rows and edits across supplier changes and failed loads.
 2. **P0** Prevent stale SOS alternatives and out-of-order responses. Remove duplicate loads.
 3. **P0** Carry the searched part into the SOS form and verify the submitted payload.
 4. **P0** Validate seller quote values and bound request lengths to match database columns.

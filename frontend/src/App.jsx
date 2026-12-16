@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import AppLayout from "./components/layout/AppLayout.jsx";
+import LoadingSpinner from "./components/common/LoadingSpinner.jsx";
 import { IS_JUDGE_MODE } from "./config/appMode.js";
 import { useSos } from "./hooks/useSos.js";
 import ActiveRequest from "./pages/ActiveRequest.jsx";
@@ -9,6 +10,8 @@ import InventoryPage from "./pages/InventoryPage.jsx";
 import InventorySearchPage from "./pages/InventorySearchPage.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
+
+const OcrSpike = lazy(() => import("./pages/OcrSpike.jsx"));
 
 const BASE_PAGE_META = {
   dashboard: {
@@ -34,6 +37,10 @@ const BASE_PAGE_META = {
   "seller-console": {
     title: "Supplier Response Workspace",
     subtitle: "Respond to active SOS requests with spare-part availability and quotes",
+  },
+  "ocr-spike": {
+    title: "PaddleOCR Spike (Isolated)",
+    subtitle: "Feasibility test page — not connected to SOS workflow",
   },
 };
 
@@ -174,6 +181,18 @@ export default function App() {
           onSubmitReply={sos.submitReply}
           onAcceptOffer={sos.acceptOffer}
         />
+      )}
+
+      {currentPage === "ocr-spike" && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <LoadingSpinner label="Loading isolated PaddleOCR test page..." />
+            </div>
+          }
+        >
+          <OcrSpike />
+        </Suspense>
       )}
     </AppLayout>
   );

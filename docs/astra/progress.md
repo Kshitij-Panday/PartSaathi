@@ -1,0 +1,44 @@
+# PartSaathi progress · 16 December 2026
+
+Branch `feature/astra-core-development` starts at `190dd9b`. The [matrix](audit.md) is a snapshot of the two development heads. This log records verified changes since then. [Engineering notes](engineering-notes.md) cover dependencies and resource checks.
+
+## Stage 0 · Audit complete
+
+Both distinct source trees packaged and started. Three frontend snapshots built. PostgreSQL restart, timed waves, inventory, offers and the OCR fallback were exercised. The current P3 branch has an active messaging foundation. Live WhatsApp, production rollout and physical-label accuracy remain unverified. No branches were merged.
+
+## Stage 1 · Matched stock reservation verified
+
+Local commit `83e7f88`. Gemini 4 Hydrogen proposed the repository changes. Review consolidated validation and required a current match before a memory claim. The conditional decrement now checks the row ID, seller, normalized part, activity and quantity. The memory adapter publishes acceptance only after a successful reservation. Repair remains stock-free. Old stock-backed matches missing inventory details now fail closed with HTTP 409 and need a fresh match.
+
+- Four of five new tests failed on `190dd9b`. All five passed on this branch with Java 21 and Maven 3.9.11. Run `mvn -f backend/pom.xml test` to repeat the memory suite.
+- Fresh PostgreSQL 16.16 and memory servers both returned 409 for zero, renamed and inactive stock. All three requests stayed open. Renamed and inactive items retained one unit. Two concurrent requests for one unit produced one HTTP 200, one 409, one open request and zero stock. The technician-approved alternative reported `stockReserved=true` after wave two. Repair acceptance remained available.
+- No schema, endpoint, ranking or production dependency change. This stage covers reservation integrity only. Simultaneous quantity edits, counter races and concurrent technician decisions need separate coverage.
+
+### Acceptance performance check
+
+Local loopback with separate, equally seeded PostgreSQL databases, 160 MiB Java heaps, Serial GC, two JVM processors each and four DB connections each. Each iteration created a new SOS, submitted a quote and timed only acceptance. Runs alternated the order of the two builds. RSS is the whole JVM high-water mark.
+
+| Warm-up + measured per build | Build | Median | p95 | Peak RSS |
+|---|---|---:|---:|---:|
+| 20 + 80 | 190dd9b | 33.49 ms | 40.48 ms | 314.7 MiB |
+| 20 + 80 | 83e7f88 | 33.11 ms | 43.60 ms | 311.7 MiB |
+| 60 + 240 | 190dd9b | 22.89 ms | 32.87 ms | 325.8 MiB |
+| 60 + 240 | 83e7f88 | 23.39 ms | 31.76 ms | 334.1 MiB |
+
+The short run had a higher p95. The longer run had a 0.50 ms higher median, 1.11 ms lower p95 and 8.3 MiB higher peak RSS. This is adequate for the next local stage. Deployment sizing still requires realistic inventory and concurrency.
+
+## Prioritized work
+
+1. **P0** Isolate inventory rows and edits across supplier changes and failed loads.
+2. **P0** Prevent stale SOS alternatives and out-of-order responses. Remove duplicate loads.
+3. **P0** Carry the searched part into the SOS form and verify the submitted payload.
+4. **P0** Validate seller quote values and bound request lengths to match database columns.
+5. **P0** Reconcile approval, wave eligibility, rejection and request closure with the dispatch table. Test counter and inventory write races.
+6. **Release blocker** Agree on server-side identity and access rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.
+7. **P1** Profile inventory scans and polling. Set up versioned migrations, deployment checks, explicit field-clearing semantics and CSV preview.
+8. **P1** Coordinate P3 extraction, OCR assets and WhatsApp routing before any port. Keep provider credentials out of the browser. Preserve manual paths.
+9. **P2** Prioritize the remaining roadmap with the team. See the matrix for delivery, OTP, simulated payments, Backup Circle, rentals, trends, AI, inbox and request history.
+
+## Handoff rule
+
+Release one [Gemini Hydrogen task](next-prompt.md) at a time. Check current branch, worktree and teammate updates before changing a file. Record checks, resource impact and unresolved issues here. If a check fails, stay on that task. Do not merge, push or run against production.

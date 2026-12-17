@@ -45,9 +45,14 @@ Remote `main` now contains the P3 merge at `5d68f5b`. This branch remains separa
 
 Gemini 4 Hydrogen’s changes to InventorySearch, InventorySearchPage, App, NewSos and SosForm use the completed search for the draft. The user can edit it, submit it once, or leave and start fresh. A newer unsent query cannot relabel the previous result. All four new cases failed before the fix and passed after it at 390 and 1366 px. All 20 earlier browser checks passed. Prefill adds zero API calls. Gzip JS rose 152 bytes to 68,298. The demo now uses presentation mode to avoid a hardcoded PostgreSQL badge when using memory.
 
+## Stage 5 · Quote and storage validation verified
+
+Hydrogen updated SellerReplyRequest, OfferService, SosService, InventoryService and AlternativeDiscoveryService. A Yes reply needs a positive finite price. A No accepts zero or an omitted price. The API reference now documents normalized code and field limits.
+
+All three new MockMvc cases failed on the previous version. All eight Java tests passed with the patch. An isolated PostgreSQL 16 run rejected 12 invalid writes with HTTP 400. A previous ₹450 quote, a valid 80-character inventory part and a pending technician decision stayed unchanged. Unicode manufacturer names at the limit were accepted. Validation adds no database calls or dependencies.
+
 ## Prioritized work
 
-4. **P0** Validate seller quote values and bound request lengths to match database columns.
 5. **P0** Reconcile approval, wave eligibility, rejection and request closure with the dispatch table. Test counter and inventory write races.
 6. **Release blocker** Agree on server-side identity and access rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.
 7. **P1** Profile inventory scans and polling. Set up versioned migrations, deployment checks, explicit field-clearing semantics and CSV preview.

@@ -35,6 +35,8 @@ import sos.repository.SosRequestRepository;
 @Service
 public class AlternativeDiscoveryService {
 
+  private static final int MAX_NOTES_LENGTH = 500;
+
   private final PartCompatibilityRepository compatibilityRepository;
   private final InventoryRepository inventoryRepository;
   private final SosRequestRepository sosRequestRepository;
@@ -168,6 +170,10 @@ public class AlternativeDiscoveryService {
 
     String notes =
         body.notes() != null && !body.notes().isBlank() ? body.notes().trim() : null;
+    if (notes != null && notes.codePointCount(0, notes.length()) > MAX_NOTES_LENGTH) {
+      throw new IllegalArgumentException(
+          "notes exceeds maximum length of " + MAX_NOTES_LENGTH + " characters");
+    }
     Match updated =
         sosMatchRepository.recordTechnicianDecision(
             requestId, matchId, decision.name(), notes, Instant.now());

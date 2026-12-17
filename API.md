@@ -51,6 +51,12 @@ Each item in `offers`:
 
 ---
 
+## Input limits
+
+The parsed SOS part can contain 120 characters. Inventory part numbers must fit 80 characters both after trimming and after normalization. Manufacturer names must fit 120 characters. Descriptions and decision notes must each fit 500. These limits count Unicode code points. Inventory prices must be finite and nonnegative.
+
+The reply requires an explicit Yes or No decision. A Yes requires a finite positive quote. A No accepts zero or an omitted price. Invalid amounts or oversized fields return HTTP 400 with a `detail` message before the write.
+
 ## Error Format
 
 Domain errors are mapped by `GlobalExceptionHandler`:
@@ -197,7 +203,7 @@ curl.exe -s http://localhost:8080/sos/1
 - **Request Body (`SellerReplyRequest`):**
   - `seller` (`integer`, required) — ID of a seller already pinged in the active wave(s)
   - `yes` (`boolean`, required) — `true` if the seller can supply, `false` to decline
-  - `price` (`number`, required) — Quoted price (e.g. `450` when `yes: true`, `0` when `yes: false`)
+  - `price` (`number`, required for Yes, defaults to zero for No) — Finite positive amount for a Yes reply. A No reply uses zero.
 - **Validation Rules:**
   - Request `id` does not exist -> `404 Not Found` `{"detail":"Request not found"}`
   - Request already has `accepted != null`, or `seller` is not in the currently pinged wave slice -> `409 Conflict` `{"detail":"Request closed or seller not pinged"}`

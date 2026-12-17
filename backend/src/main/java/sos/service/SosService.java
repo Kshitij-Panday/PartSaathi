@@ -27,6 +27,7 @@ import sos.repository.SosRequestRepository;
 public class SosService {
 
   private static final int DEFAULT_BUYER_ID = 3;
+  private static final int MAX_PART_LENGTH = 120;
 
   private final SosRequestRepository sosRequestRepository;
   private final SellerRepository sellerRepository;
@@ -67,6 +68,10 @@ public class SosService {
     }
 
     String part = agents.parseRequest(text);
+    if (part != null && part.codePointCount(0, part.length()) > MAX_PART_LENGTH) {
+      throw new IllegalArgumentException(
+          "Parsed part exceeds maximum length of " + MAX_PART_LENGTH + " characters");
+    }
     List<Match> queue = matchingService.findCandidates(part, buyerId);
     SosRequest saved =
         sosRequestRepository.save(new SosRequest(part, buyerId, System.currentTimeMillis(), queue));

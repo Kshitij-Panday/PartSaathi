@@ -22,6 +22,10 @@ import sos.repository.SellerRepository;
 @Service
 public class InventoryService {
 
+  private static final int MAX_PART_NUMBER_LENGTH = 80;
+  private static final int MAX_MANUFACTURER_LENGTH = 120;
+  private static final int MAX_DESCRIPTION_LENGTH = 500;
+
   private final InventoryRepository inventoryRepository;
   private final SellerRepository sellerRepository;
 
@@ -45,13 +49,19 @@ public class InventoryService {
     if (request.quantity() == null || request.quantity() < 0) {
       throw new IllegalArgumentException("quantity must be zero or greater");
     }
-    if (request.price() != null && request.price() < 0) {
-      throw new IllegalArgumentException("price cannot be negative");
+    if (request.price() != null && (!Double.isFinite(request.price()) || request.price() < 0)) {
+      throw new IllegalArgumentException("price must be a finite non-negative number");
     }
 
     PartCategory category = PartCategory.fromStringOrDefault(request.category());
     String trimmedPart = request.partNumber().trim();
+    validateMaxLength(trimmedPart, "partNumber", MAX_PART_NUMBER_LENGTH);
     String normalizedPart = InventoryItem.normalizePartNumber(trimmedPart);
+    validateMaxLength(normalizedPart, "normalizedPartNumber", MAX_PART_NUMBER_LENGTH);
+    String manufacturer = normalizeOptionalText(request.manufacturer());
+    validateMaxLength(manufacturer, "manufacturer", MAX_MANUFACTURER_LENGTH);
+    String description = normalizeOptionalText(request.description());
+    validateMaxLength(description, "description", MAX_DESCRIPTION_LENGTH);
 
     Optional<InventoryItem> existingOpt =
         inventoryRepository.findBySellerIdAndNormalizedPartNumber(
@@ -79,8 +89,8 @@ public class InventoryService {
                 null,
                 trimmedPart,
                 normalizedPart,
-                normalizeOptionalText(request.manufacturer()),
-                normalizeOptionalText(request.description()),
+                manufacturer,
+                description,
                 category,
                 request.quantity(),
                 request.price(),
@@ -137,7 +147,9 @@ public class InventoryService {
         throw new IllegalArgumentException("partNumber cannot be blank");
       }
       partNumber = request.partNumber().trim();
+      validateMaxLength(partNumber, "partNumber", MAX_PART_NUMBER_LENGTH);
       normalizedPart = InventoryItem.normalizePartNumber(partNumber);
+      validateMaxLength(normalizedPart, "normalizedPartNumber", MAX_PART_NUMBER_LENGTH);
       if (!normalizedPart.equals(existing.normalizedPartNumber())) {
         Optional<InventoryItem> duplicate =
             inventoryRepository.findBySellerIdAndNormalizedPartNumber(
@@ -159,8 +171,8 @@ public class InventoryService {
 
     Double price = existing.price();
     if (request.price() != null) {
-      if (request.price() < 0) {
-        throw new IllegalArgumentException("price cannot be negative");
+      if (!Double.isFinite(request.price()) || request.price() < 0) {
+        throw new IllegalArgumentException("price must be a finite non-negative number");
       }
       price = request.price();
     }
@@ -170,15 +182,17 @@ public class InventoryService {
             ? PartCategory.fromStringOrDefault(request.category())
             : existing.category();
 
-    String manufacturer =
-        request.manufacturer() != null
-            ? normalizeOptionalText(request.manufacturer())
-            : existing.manufacturer();
+    String manufacturer = existing.manufacturer();
+    if (request.manufacturer() != null) {
+      manufacturer = normalizeOptionalText(request.manufacturer());
+      validateMaxLength(manufacturer, "manufacturer", MAX_MANUFACTURER_LENGTH);
+    }
 
-    String description =
-        request.description() != null
-            ? normalizeOptionalText(request.description())
-            : existing.description();
+    String description = existing.description();
+    if (request.description() != null) {
+      description = normalizeOptionalText(request.description());
+      validateMaxLength(description, "description", MAX_DESCRIPTION_LENGTH);
+    }
 
     Map<String, String> specs =
         request.specifications() != null
@@ -256,6 +270,13 @@ public class InventoryService {
         item.active(),
         item.stockStatus(),
         item.updatedAt());
+  }
+
+  private void validateMaxLength(String value, String fieldName, int maxLength) {
+    if (value != null && value.codePointCount(0, value.length()) > maxLength) {
+      throw new IllegalArgumentException(
+          fieldName + " exceeds maximum length of " + maxLength + " characters");
+    }
   }
 
   private String normalizeOptionalText(String raw) {

@@ -43,6 +43,15 @@ public class OfferService {
 
   @Transactional
   public void submitReply(int requestId, int sellerId, boolean yes, double price) {
+    if (!Double.isFinite(price)) {
+      throw new IllegalArgumentException("price must be finite");
+    }
+    if (yes && price <= 0) {
+      throw new IllegalArgumentException("price must be positive for a yes reply");
+    }
+    if (!yes && price != 0) {
+      throw new IllegalArgumentException("price must be zero for a no reply");
+    }
     SosRequest request = findRequestOrThrow(requestId);
     List<Match> pinged = matchingService.getPingedMatches(request, System.currentTimeMillis());
     if (request.getAcceptedSellerId() != null

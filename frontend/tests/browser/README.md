@@ -16,3 +16,5 @@ node frontend/tests/browser/run.cjs stage2
 Stage 2 tests supplier changes, failure recovery, out-of-order loads, edits in flight and inventory CRUD at desktop and mobile widths. The runner fails on page errors, unexpected traffic counts or incorrect UI state. Rebuild the frontend with the deployment API origin before publishing.
 
 Run `node frontend/tests/browser/run.cjs stage3` for SOS selection, delayed responses, alternatives retry, decision, acceptance and reload checks.
+
+Run `node frontend/tests/browser/run.cjs stage4` to check the exact search code, edit, submit and reset path at desktop and mobile widths.

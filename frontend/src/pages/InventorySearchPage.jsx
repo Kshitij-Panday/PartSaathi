@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
 import { RefreshIcon } from "../components/common/Icons.jsx";
@@ -23,6 +23,7 @@ export default function InventorySearchPage({
   const [altResponse, setAltResponse] = useState(null);
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const searchRequestIdRef = useRef(0);
 
   const [sosIdInput, setSosIdInput] = useState(
     activeRequest?.id ? String(activeRequest.id) : ""
@@ -40,22 +41,31 @@ export default function InventorySearchPage({
   }, [activeRequest?.id, sosIdInput]);
 
   async function handlePartSearch(partNumber) {
+    const trimmedPart = partNumber.trim();
+    if (!trimmedPart) return;
+    const requestId = ++searchRequestIdRef.current;
     setLoadingSearch(true);
+    setHasSearched(false);
+    setAltResponse(null);
     setError("");
     setFeedback("");
     try {
       const [exactRes, altRes] = await Promise.all([
-        searchInventory(partNumber),
-        getInventoryAlternatives(partNumber),
+        searchInventory(trimmedPart),
+        getInventoryAlternatives(trimmedPart),
       ]);
-      setSearchedPart(partNumber.trim().toUpperCase());
+      if (requestId !== searchRequestIdRef.current) return;
+      setSearchedPart(trimmedPart);
       setExactResults(exactRes.data || []);
       setAltResponse(altRes.data || null);
       setHasSearched(true);
     } catch (err) {
+      if (requestId !== searchRequestIdRef.current) return;
       setError(err?.message || "Failed to search inventory.");
     } finally {
-      setLoadingSearch(false);
+      if (requestId === searchRequestIdRef.current) {
+        setLoadingSearch(false);
+      }
     }
   }
 
@@ -119,7 +129,7 @@ export default function InventorySearchPage({
         hasSearched={hasSearched}
         loading={loadingSearch}
         onSearch={handlePartSearch}
-        onRaiseSosForPart={() => onNavigate("new-sos")}
+        onRaiseSosForPart={(part) => onNavigate("new-sos", { prefillPart: part })}
       />
 
       {hasSearched && altResponse && (

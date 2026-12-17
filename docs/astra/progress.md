@@ -41,9 +41,12 @@ All 10 targeted Chromium scenarios failed on `1505cad` and passed on the new Vit
 
 Remote `main` now contains the P3 merge at `5d68f5b`. This branch remains separate. Review both App.jsx and SosForm.jsx before integration and keep the OCR confirmation callback. [Six product experiments](ideas.md) are proposals only.
 
+## Stage 4 · Search handoff verified
+
+Gemini 4 Hydrogen’s changes to InventorySearch, InventorySearchPage, App, NewSos and SosForm use the completed search for the draft. The user can edit it, submit it once, or leave and start fresh. A newer unsent query cannot relabel the previous result. All four new cases failed before the fix and passed after it at 390 and 1366 px. All 20 earlier browser checks passed. Prefill adds zero API calls. Gzip JS rose 152 bytes to 68,298. The demo now uses presentation mode to avoid a hardcoded PostgreSQL badge when using memory.
+
 ## Prioritized work
 
-3. **P0** Carry the searched part into the SOS form and verify the submitted payload.
 4. **P0** Validate seller quote values and bound request lengths to match database columns.
 5. **P0** Reconcile approval, wave eligibility, rejection and request closure with the dispatch table. Test counter and inventory write races.
 6. **Release blocker** Agree on server-side identity and access rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.

@@ -1,7 +1,14 @@
 import SosForm from "../components/sos/SosForm.jsx";
 import { IS_JUDGE_MODE } from "../config/appMode.js";
 
-export default function NewSos({ submitting, error, onClearError, onCreateSos, onCreated }) {
+export default function NewSos({
+  submitting,
+  error,
+  prefillPart,
+  onClearError,
+  onCreateSos,
+  onCreated,
+}) {
   async function handleSubmit(payload) {
     try {
       const created = await onCreateSos(payload);
@@ -18,6 +25,7 @@ export default function NewSos({ submitting, error, onClearError, onCreateSos, o
       <SosForm
         submitting={submitting}
         error={error}
+        initialText={prefillPart || ""}
         onClearError={onClearError}
         onSubmit={handleSubmit}
       />

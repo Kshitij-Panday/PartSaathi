@@ -55,18 +55,30 @@ function readPageFromHash() {
 export default function App() {
   const [currentPage, setCurrentPage] = useState(readPageFromHash);
   const [createdNotice, setCreatedNotice] = useState(null);
+  const [newSosPrefill, setNewSosPrefill] = useState(null);
 
   const sos = useSos();
 
   useEffect(() => {
-    const onHashChange = () => setCurrentPage(readPageFromHash());
+    const onHashChange = () => {
+      const nextPage = readPageFromHash();
+      if (nextPage !== "new-sos") {
+        setNewSosPrefill(null);
+      }
+      setCurrentPage(nextPage);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  function navigate(page) {
+  function navigate(page, options) {
     if (!PAGE_META[page]) return;
     sos.clearError();
+    const trimmedPrefill =
+      page === "new-sos" && typeof options?.prefillPart === "string"
+        ? options.prefillPart.trim()
+        : "";
+    setNewSosPrefill(trimmedPrefill || null);
     setCurrentPage(page);
     if (window.location.hash !== `#${page}`) {
       window.location.hash = page;
@@ -113,6 +125,7 @@ export default function App() {
         <NewSos
           submitting={sos.submitting}
           error={sos.error}
+          prefillPart={newSosPrefill}
           onClearError={sos.clearError}
           onCreateSos={sos.createSos}
           onCreated={handleSosCreated}

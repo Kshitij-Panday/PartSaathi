@@ -1,12 +1,15 @@
 package sos.repository.jpa;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.Match;
+import sos.service.MatchingService;
 import sos.repository.InventoryRepository;
 import sos.repository.SosMatchRepository;
 import sos.repository.jpa.entity.RequestSellerEntity;
@@ -72,29 +75,37 @@ public class JpaSosMatchRepository implements SosMatchRepository {
     match.setDecisionNotes(notes);
     match.setDecidedAt(decidedAt);
 
-    SosMatchEntity saved = matchRepository.save(match);
-
-    if ("APPROVE".equals(decision)) {
-      Optional<RequestSellerEntity> existingDispatch =
-          requestSellerRepository.findBySosRequestIdAndSellerId(
-              requestId, saved.getSeller().getId());
-      if (existingDispatch.isEmpty()) {
-        requestSellerRepository.save(
-            new RequestSellerEntity(
-                saved.getSosRequest(),
-                saved.getSeller(),
-                saved.getWaveOrder(),
-                RequestSellerEntity.DISPATCH_UNLOCKED,
-                null,
-                RequestSellerEntity.RESPONSE_PENDING));
-      } else if (RequestSellerEntity.DISPATCH_MATCHED.equals(
-          existingDispatch.get().getDispatchStatus())) {
-        existingDispatch.get().setDispatchStatus(RequestSellerEntity.DISPATCH_UNLOCKED);
-        requestSellerRepository.save(existingDispatch.get());
-      }
+    // Decision and dispatch changes share the request lock held by findForDecision.
+    var request = match.getSosRequest();
+    long wave = MatchingService.currentWave(request.getCreatedAt().toEpochMilli(), decidedAt.toEpochMilli());
+    Map<Integer, RequestSellerEntity> dispatch = new HashMap<>();
+    for (var row : requestSellerRepository.findBySosRequestId(requestId)) {
+      dispatch.put(row.getSeller().getId(), row);
     }
 
-    return JpaSosRequestRepository.toMatchDomain(saved);
+    // Filtering out a rejected seller can move a later alternative into the current wave.
+    int eligibleIndex = 0;
+    for (SosMatchEntity candidate : request.getMatches()) {
+      var row = dispatch.get(candidate.getSeller().getId());
+      if (!JpaSosRequestRepository.toMatchDomain(candidate).isDispatchEligible()) {
+        if (row != null && RequestSellerEntity.DISPATCH_UNLOCKED.equals(row.getDispatchStatus())) {
+          row.setDispatchStatus(RequestSellerEntity.DISPATCH_MATCHED);
+        }
+        continue;
+      }
+      int number = eligibleIndex++ / MatchingService.WAVE_SIZE + 1;
+      candidate.setWaveOrder(number);
+      String status = number <= wave
+          ? RequestSellerEntity.DISPATCH_UNLOCKED : RequestSellerEntity.DISPATCH_MATCHED;
+      if (row == null) {
+        requestSellerRepository.save(new RequestSellerEntity(
+            request, candidate.getSeller(), number, status, null, RequestSellerEntity.RESPONSE_PENDING));
+      } else if (!RequestSellerEntity.DISPATCH_NOTIFIED.equals(row.getDispatchStatus())) {
+        row.setWaveNumber(number);
+        row.setDispatchStatus(status);
+      }
+    }
+    return JpaSosRequestRepository.toMatchDomain(match);
   }
 
   @Override
@@ -104,6 +115,13 @@ public class JpaSosMatchRepository implements SosMatchRepository {
       return false;
     }
 
+    // The conditional claim locks the request and clears JPA's persistence context.
+    // A concurrent rejection that finished first must roll back this claim.
+    if (match.approvalRequired()
+        && !findByRequestIdAndSellerId(requestId, match.sellerId())
+            .map(Match::isDispatchEligible).orElse(false)) {
+      throw new IllegalStateException("Technician approval is required before acceptance");
+    }
     if (!"repair".equals(match.route())) {
       inventoryRepository.reserveMatchedUnit(match);
       if (matchRepository.markStockReserved(match.id()) != 1) {

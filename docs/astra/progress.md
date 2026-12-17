@@ -51,9 +51,17 @@ Hydrogen updated SellerReplyRequest, OfferService, SosService, InventoryService 
 
 All three new MockMvc cases failed on the previous version. All eight Java tests passed with the patch. An isolated PostgreSQL 16 run rejected 12 invalid writes with HTTP 400. A previous ₹450 quote, a valid 80-character inventory part and a pending technician decision stayed unchanged. Unicode manufacturer names at the limit were accepted. Validation adds no database calls or dependencies.
 
+## Stage 6 · Dispatch timing verified
+
+Hydrogen’s JPA change now ranks eligible matches against the same clock as MatchingService. A narrow request lock serializes technician edits with acceptance, and approved stock is rechecked after the claim. Prior notifications are retained. Existing rows update in the transaction. Dispatch reads are batched per decision.
+
+The previous PostgreSQL build showed seller 5 as wave 1 UNLOCKED while the API hid it. The corrected build showed wave 2 MATCHED before 30 seconds, UNLOCKED after the cutoff, and no eligible reply after rejection. Repeated decisions created no duplicates. A first-wave opening was used immediately. Closed requests rejected edits and persisted after restart. All 9 Java tests and the 12 invalid-write HTTP checks passed. The 24 Chromium cases used the completed Stage 4 frontend.
+
+Still open are load testing of competing transactions, stock edits racing acceptance, counter reliability and migration of already inconsistent records. No real sellers were contacted.
+
 ## Prioritized work
 
-5. **P0** Reconcile approval, wave eligibility, rejection and request closure with the dispatch table. Test counter and inventory write races.
+5. **P0** Test simultaneous inventory edits, acceptance and counter updates under contention. Reconcile legacy dispatch rows in a reviewed migration.
 6. **Release blocker** Agree on server-side identity and access rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.
 7. **P1** Profile inventory scans and polling. Set up versioned migrations, deployment checks, explicit field-clearing semantics and CSV preview.
 8. **P1** Coordinate P3 extraction, OCR assets and WhatsApp routing before any port. Keep provider credentials out of the browser. Preserve manual paths.

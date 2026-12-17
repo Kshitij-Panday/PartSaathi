@@ -203,9 +203,13 @@ public class MatchingService {
     return queue;
   }
 
+  public static long currentWave(long startedAt, long nowMillis) {
+    return Math.max(0L, nowMillis - startedAt) / (WAVE_SECONDS * 1000L) + 1;
+  }
+
   public List<Match> getPingedMatches(SosRequest request, long nowMillis) {
     List<Match> eligible = request.getQueue().stream().filter(Match::isDispatchEligible).toList();
-    long waves = (nowMillis - request.getStartTimeMillis()) / (WAVE_SECONDS * 1000L) + 1;
+    long waves = currentWave(request.getStartTimeMillis(), nowMillis);
     int limit = (int) Math.min(eligible.size(), WAVE_SIZE * waves);
     return eligible.subList(0, limit);
   }

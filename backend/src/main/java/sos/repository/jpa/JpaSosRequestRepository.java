@@ -51,6 +51,11 @@ public class JpaSosRequestRepository implements SosRequestRepository {
   }
 
   @Override
+  public Optional<SosRequest> findForDecision(int id) {
+    return sosRequestRepository.findByIdForUpdate(id).flatMap(locked -> findById(id));
+  }
+
+  @Override
   public Optional<SosRequest> findById(int id) {
     return sosRequestRepository.findWithDetailsById(id).map(this::toDomain);
   }

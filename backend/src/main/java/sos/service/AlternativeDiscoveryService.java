@@ -153,7 +153,7 @@ public class AlternativeDiscoveryService {
 
     SosRequest request =
         sosRequestRepository
-            .findById(requestId)
+            .findForDecision(requestId)
             .orElseThrow(() -> new NoSuchElementException("Request not found"));
     if (request.getAcceptedSellerId() != null) {
       throw new IllegalStateException("Request is already accepted");

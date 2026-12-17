@@ -5,9 +5,11 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sos.Agents;
+import sos.auth.VerifiedWhatsAppSuppliers;
 import sos.dto.response.OfferReplyResponse;
 import sos.dto.response.OfferSummaryResponse;
 import sos.dto.response.SosResponse;
@@ -19,6 +21,8 @@ import sos.repository.OfferRepository;
 import sos.repository.RequestSellerRepository;
 import sos.repository.SellerRepository;
 import sos.repository.SosRequestRepository;
+import sos.whatsapp.service.SosWaveUnlockedEvent;
+import sos.whatsapp.config.WhatsAppProperties;
 
 /**
  * Coordinates the end-to-end SOS request lifecycle and builds API status views.
@@ -37,6 +41,9 @@ public class SosService {
   private final OfferService offerService;
   private final CredibilityService credibilityService;
   private final Agents agents;
+  private final VerifiedWhatsAppSuppliers contacts;
+  private final WhatsAppProperties whatsApp;
+  private final ApplicationEventPublisher eventPublisher;
 
   public SosService(
       SosRequestRepository sosRequestRepository,
@@ -46,7 +53,10 @@ public class SosService {
       MatchingService matchingService,
       OfferService offerService,
       CredibilityService credibilityService,
-      Agents agents) {
+      Agents agents,
+      VerifiedWhatsAppSuppliers contacts,
+      WhatsAppProperties whatsApp,
+      ApplicationEventPublisher eventPublisher) {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
@@ -55,6 +65,9 @@ public class SosService {
     this.offerService = offerService;
     this.credibilityService = credibilityService;
     this.agents = agents;
+    this.contacts = contacts;
+    this.whatsApp = whatsApp;
+    this.eventPublisher = eventPublisher;
   }
 
   @Transactional
@@ -73,9 +86,20 @@ public class SosService {
           "Parsed part exceeds maximum length of " + MAX_PART_LENGTH + " characters");
     }
     List<Match> queue = matchingService.findCandidates(part, buyerId);
-    SosRequest saved =
-        sosRequestRepository.save(new SosRequest(part, buyerId, System.currentTimeMillis(), queue));
-    return buildResponse(saved);
+    // Requests created while messaging is off must never be broadcast on a later restart.
+    String ref = whatsApp.canDispatch() && contacts.configured() ? SosRequest.generatePublicRef() : null;
+    SosRequest saved = sosRequestRepository.save(
+        new SosRequest(null, ref, part, buyerId, System.currentTimeMillis(), null, queue));
+    SosResponse response = buildResponse(saved); // includes assignment unlock
+    if (ref != null) {
+      List<Integer> sellers = matchingService.getPingedMatches(saved, saved.getStartTimeMillis())
+          .stream().map(Match::sellerId).toList();
+      if (!sellers.isEmpty()) {
+        eventPublisher.publishEvent(new SosWaveUnlockedEvent(
+            saved.getId(), ref, saved.getPart(), 1, sellers));
+      }
+    }
+    return response;
   }
 
   @Transactional

@@ -1,16 +1,19 @@
 package sos.whatsapp.webhook;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import sos.whatsapp.model.WhatsAppNotificationStatus;
 import sos.whatsapp.reply.InboundSellerReplyParser;
 import sos.whatsapp.reply.ParsedSellerReply;
 import sos.whatsapp.reply.SellerReplyRoutingBoundary;
+import sos.whatsapp.repository.WhatsAppNotificationRepository;
 
 /**
  * Separates inbound WhatsApp message events from delivery status updates without logging
- * personal message content or credentials.
+ * personal message content, phone numbers, or credentials.
  */
 @Service
 public class WhatsAppWebhookProcessor {
@@ -19,11 +22,15 @@ public class WhatsAppWebhookProcessor {
 
   private final InboundSellerReplyParser replyParser;
   private final SellerReplyRoutingBoundary replyRouter;
+  private final WhatsAppNotificationRepository notificationRepository;
 
   public WhatsAppWebhookProcessor(
-      InboundSellerReplyParser replyParser, SellerReplyRoutingBoundary replyRouter) {
+      InboundSellerReplyParser replyParser,
+      SellerReplyRoutingBoundary replyRouter,
+      WhatsAppNotificationRepository notificationRepository) {
     this.replyParser = replyParser;
     this.replyRouter = replyRouter;
+    this.notificationRepository = notificationRepository;
   }
 
   public WebhookProcessSummary process(JsonNode root) {
@@ -60,15 +67,19 @@ public class WhatsAppWebhookProcessor {
     int count = 0;
     for (JsonNode msg : messages) {
       count++;
-      String messageId = msg.path("id").asText("unknown");
+      String messageId = msg.path("id").textValue();
       String from = msg.path("from").asText("");
       String type = msg.path("type").asText("");
+      String replyToWamid = msg.path("context").path("id").asText("");
+      if (replyToWamid.isBlank()) {
+        replyToWamid = null;
+      }
       if ("text".equals(type)) {
         String body = msg.path("text").path("body").asText("");
         ParsedSellerReply parsed = replyParser.parse(body);
-        replyRouter.routeInboundReply(from, parsed, messageId);
+        replyRouter.routeInboundReply(from, parsed, messageId, replyToWamid);
       } else {
-        log.info("Ignored non-text WhatsApp inbound message (messageId={}, type={}).", messageId, type);
+        log.debug("Ignored non-text WhatsApp message.");
       }
     }
     return count;
@@ -81,11 +92,28 @@ public class WhatsAppWebhookProcessor {
     int count = 0;
     for (JsonNode statusNode : statuses) {
       count++;
-      String messageId = statusNode.path("id").asText("unknown");
-      String status = statusNode.path("status").asText("unknown");
-      log.info("WhatsApp delivery status update (messageId={}, status={}).", messageId, status);
+      String messageId = statusNode.path("id").textValue();
+      String rawStatus = statusNode.path("status").textValue();
+      WhatsAppNotificationStatus mapped = mapDeliveryStatus(rawStatus);
+      if (mapped != null) {
+        notificationRepository.updateDeliveryStatus(messageId, mapped);
+      }
+      log.debug("WhatsApp delivery callback processed (status={}).", mapped);
     }
     return count;
+  }
+
+  private WhatsAppNotificationStatus mapDeliveryStatus(String rawStatus) {
+    if (rawStatus == null) {
+      return null;
+    }
+    return switch (rawStatus.strip().toUpperCase(Locale.ROOT)) {
+      case "SENT" -> WhatsAppNotificationStatus.SENT;
+      case "DELIVERED" -> WhatsAppNotificationStatus.DELIVERED;
+      case "READ" -> WhatsAppNotificationStatus.READ;
+      case "FAILED" -> WhatsAppNotificationStatus.FAILED;
+      default -> null;
+    };
   }
 
   public record WebhookProcessSummary(int messagesProcessed, int statusesProcessed) {}

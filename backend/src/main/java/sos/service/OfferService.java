@@ -103,7 +103,7 @@ public class OfferService {
 
   private SosRequest findRequestOrThrow(int requestId) {
     return sosRequestRepository
-        .findById(requestId)
+        .findForDecision(requestId)
         .orElseThrow(() -> new NoSuchElementException("Request not found"));
   }
 

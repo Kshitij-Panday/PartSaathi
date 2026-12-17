@@ -52,6 +52,7 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
     SosRequest stored =
         new SosRequest(
             request.getId(),
+            request.getPublicRef(),
             request.getPart(),
             request.getBuyerId(),
             request.getStartTimeMillis(),
@@ -64,5 +65,23 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
   @Override
   public Optional<SosRequest> findById(int id) {
     return Optional.ofNullable(requests.get(id));
+  }
+
+  @Override
+  public Optional<Integer> findIdByPublicRef(String publicRef) {
+    String normalized = SosRequest.normalizePublicRef(publicRef);
+    if (normalized == null) {
+      return Optional.empty();
+    }
+    return requests.values().stream()
+        .filter(r -> normalized.equals(r.getPublicRef()))
+        .map(SosRequest::getId).findFirst();
+  }
+
+  @Override
+  public List<SosRequest> findOpenForWhatsApp(long cutoffMillis) {
+    return requests.values().stream()
+        .filter(r -> r.getAcceptedSellerId() == null && r.getPublicRef() != null
+            && r.getStartTimeMillis() > cutoffMillis).toList();
   }
 }

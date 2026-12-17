@@ -87,6 +87,7 @@ public class InMemorySosMatchRepository implements SosMatchRepository {
     sosRequestRepository.save(
         new SosRequest(
             req.getId(),
+            req.getPublicRef(),
             req.getPart(),
             req.getBuyerId(),
             req.getStartTimeMillis(),
@@ -119,6 +120,7 @@ public class InMemorySosMatchRepository implements SosMatchRepository {
     sosRequestRepository.save(
         new SosRequest(
             req.getId(),
+            req.getPublicRef(),
             req.getPart(),
             req.getBuyerId(),
             req.getStartTimeMillis(),

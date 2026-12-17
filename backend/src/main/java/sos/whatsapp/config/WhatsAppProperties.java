@@ -1,5 +1,6 @@
 package sos.whatsapp.config;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -10,6 +11,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "whatsapp")
 public class WhatsAppProperties {
+
+  private Duration requestWindow = Duration.ofHours(24);
+
+  public void setRequestWindow(Duration window) {
+    this.requestWindow = window;
+  }
+
+  public long cutoff(long nowMillis) {
+    return nowMillis - requestWindow.toMillis();
+  }
+
+  public boolean canDispatch() {
+    return enabled && hasOutboundCredentials() && hasWebhookSignatureConfig()
+        && !requestWindow.isNegative() && !requestWindow.isZero();
+  }
 
   private boolean enabled = false;
   private String accessToken = "";

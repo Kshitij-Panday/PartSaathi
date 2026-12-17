@@ -7,5 +7,7 @@ import java.util.Collection;
  */
 public interface RequestSellerRepository {
 
+  boolean isUnlocked(int requestId, int sellerId);
+
   void markUnlocked(int requestId, Collection<Integer> sellerIds);
 }

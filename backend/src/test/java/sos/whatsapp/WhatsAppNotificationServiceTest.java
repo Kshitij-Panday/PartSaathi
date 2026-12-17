@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import sos.whatsapp.config.WhatsAppProperties;
+import sos.whatsapp.model.WhatsAppNotificationRecord;
+import sos.whatsapp.model.WhatsAppNotificationStatus;
+import sos.whatsapp.repository.memory.InMemoryWhatsAppNotificationRepository;
 import sos.whatsapp.service.PhoneNumberNormalizer;
 import sos.whatsapp.service.WhatsAppClient;
 import sos.whatsapp.service.WhatsAppNotificationService;
@@ -23,10 +26,12 @@ class WhatsAppNotificationServiceTest {
     props.setEnabled(false);
 
     RecordingClient client = new RecordingClient();
-    WhatsAppNotificationService service = new WhatsAppNotificationService(props, client);
+    WhatsAppNotificationService service =
+        new WhatsAppNotificationService(
+            props, client, new InMemoryWhatsAppNotificationRepository());
 
     WhatsAppSendResult result =
-        service.sendSellerSosNotification(1, 2, 1, "+91 9876543210", "6205-2RS");
+        service.sendSellerSosNotification(1, "PS-TEST", 2, 1, "+91 9876543210", "6205-2RS");
     assertTrue(result.skipped());
     assertFalse(result.sent());
     assertTrue(client.sentPayloads.isEmpty());
@@ -36,16 +41,17 @@ class WhatsAppNotificationServiceTest {
   void skipsSafelyWhenOutboundCredentialsAreMissing() {
     WhatsAppProperties props = new WhatsAppProperties();
     props.setEnabled(true);
-    // Missing accessToken and phoneNumberId
     assertFalse(props.hasOutboundCredentials());
     assertTrue(props.missingOutboundFields().contains("WHATSAPP_ACCESS_TOKEN"));
     assertTrue(props.missingOutboundFields().contains("WHATSAPP_PHONE_NUMBER_ID"));
 
     RecordingClient client = new RecordingClient();
-    WhatsAppNotificationService service = new WhatsAppNotificationService(props, client);
+    WhatsAppNotificationService service =
+        new WhatsAppNotificationService(
+            props, client, new InMemoryWhatsAppNotificationRepository());
 
     WhatsAppSendResult result =
-        service.sendSellerSosNotification(1, 2, 1, "+91 9876543210", "6205-2RS");
+        service.sendSellerSosNotification(1, "PS-TEST", 2, 1, "+91 9876543210", "6205-2RS");
     assertTrue(result.skipped());
     assertFalse(result.sent());
     assertTrue(client.sentPayloads.isEmpty());
@@ -63,7 +69,7 @@ class WhatsAppNotificationServiceTest {
   }
 
   @Test
-  void sendsTemplateMessageOncePerSosSellerWaveAndBlocksDuplicates() {
+  void sendsTemplateMessageOncePerSosSellerWaveAndPersistsWamid() {
     WhatsAppProperties props = new WhatsAppProperties();
     props.setEnabled(true);
     props.setAccessToken("test-token");
@@ -72,18 +78,25 @@ class WhatsAppNotificationServiceTest {
     props.setTemplateLanguage("en_US");
 
     RecordingClient client = new RecordingClient();
-    WhatsAppNotificationService service = new WhatsAppNotificationService(props, client);
+    InMemoryWhatsAppNotificationRepository repo = new InMemoryWhatsAppNotificationRepository();
+    WhatsAppNotificationService service = new WhatsAppNotificationService(props, client, repo);
 
     WhatsAppSendResult first =
-        service.sendSellerSosNotification(42, 1, 1, "+91 98765 43210", "SKF 6205-2RS");
+        service.sendSellerSosNotification(42, "PS-K7M2", 1, 1, "+91 98765 43210", "SKF 6205-2RS");
     assertTrue(first.sent());
     assertEquals("wamid.mock.1", first.messageId());
     assertEquals(1, client.sentPayloads.size());
     assertEquals("919876543210", client.sentPayloads.get(0).get("to"));
     assertEquals("template", client.sentPayloads.get(0).get("type"));
 
+    WhatsAppNotificationRecord persisted =
+        repo.findByOutboundMessageId("wamid.mock.1").orElseThrow();
+    assertEquals(42, persisted.requestId());
+    assertEquals(1, persisted.sellerId());
+    assertEquals(WhatsAppNotificationStatus.SENT, persisted.status());
+
     WhatsAppSendResult duplicate =
-        service.sendSellerSosNotification(42, 1, 1, "+91 98765 43210", "SKF 6205-2RS");
+        service.sendSellerSosNotification(42, "PS-K7M2", 1, 1, "+91 98765 43210", "SKF 6205-2RS");
     assertTrue(duplicate.duplicate());
     assertTrue(duplicate.skipped());
     assertEquals(1, client.sentPayloads.size());

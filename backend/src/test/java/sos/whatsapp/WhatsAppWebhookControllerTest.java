@@ -23,6 +23,7 @@ import sos.whatsapp.webhook.WhatsAppSignatureVerifier;
 @TestPropertySource(
     properties = {
       "whatsapp.enabled=true",
+      "whatsapp.phone-number-id=123456789",
       "whatsapp.verify-token=test-verify-token",
       "whatsapp.app-secret=test-app-secret"
     })
@@ -69,6 +70,7 @@ class WhatsAppWebhookControllerTest {
                 {
                   "field": "messages",
                   "value": {
+                    "metadata": {"phone_number_id":"123456789"},
                     "messages": [
                       {
                         "id": "wamid.in.1",
@@ -135,4 +137,26 @@ class WhatsAppWebhookControllerTest {
                 .content(malformed))
         .andExpect(status().isBadRequest());
   }
+
+  @Test
+  void signedBatchRejectsWrongDestinationOrMissingMessageIdBeforeDispatch() throws Exception {
+    String event = """
+        {"field":"messages","value":{"metadata":{"phone_number_id":"123456789"},
+        "messages":[{"id":"wamid.good","from":"919876500001","type":"text","text":{"body":"NO"}}]}}
+        """;
+    for (String invalid : java.util.List.of(event.replace("123456789", "987654321"),
+        event.replace("phone_number_id", "other"), event.replace("wamid.good", ""),
+        event.replace("\"id\"", "\"bad\""), event.replace("wamid.good", "unknown"))) {
+      String body = """
+          {"object":"whatsapp_business_account","entry":[{"changes":[%s,%s]}]}
+          """.formatted(event, invalid);
+      byte[] raw = body.getBytes(StandardCharsets.UTF_8);
+      mockMvc.perform(post("/webhooks/whatsapp").contentType(MediaType.APPLICATION_JSON)
+          .header("X-Hub-Signature-256", WhatsAppSignatureVerifier.signForTest(raw, APP_SECRET))
+          .content(raw)).andExpect(status().isBadRequest());
+      org.junit.jupiter.api.Assertions.assertNull(inbound.getStatus("wamid.good"));
+    }
+  }
+
+  @Autowired private sos.whatsapp.repository.memory.InMemoryWhatsAppInboundMessageRepository inbound;
 }

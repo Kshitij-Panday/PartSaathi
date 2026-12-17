@@ -305,15 +305,19 @@ npm run build
 - **Concurrency & Stock Integrity:** Offer acceptance uses conditional database updates (`WHERE accepted_seller_id IS NULL` and `WHERE id = :id AND active = true AND quantity >= 1`) inside `@Transactional` boundaries so concurrent final-unit reservations roll back safely.
 - **CORS & Secrets:** Set `FRONTEND_URL` to the exact deployed frontend origin and supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` via environment secrets (never commit `.env`).
 
+## WhatsApp supplier notifications
+
+See the [setup and regression guide](docs/whatsapp.md). Messaging is disabled by default. Verified suppliers can also reply through their authenticated inbox.
+
 ## Current Limitations
 
 - **No user/supplier/technician authentication:** Seller inventory management, Seller Console, and technician alternative approvals are demo-only workflows.
 - **No historical request listing endpoint:** Only individual requests can be fetched via `GET /sos/{id}`.
-- **Unimplemented integrations:** Gemini AI text/photo parsing, WhatsApp Cloud API messaging, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
+- **Unimplemented integrations:** Gemini AI text/photo parsing, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
 
 ## Planned Future Improvements
 
 - **Phase 1 (Persistence - Implemented):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, `OfferRepository`, and `RequestSellerRepository`, with `memory` profile preserved for PostgreSQL-free runs.
 - **Phase 1B (Inventory Intelligence & Alternative Discovery - Implemented):** Persistent JSONB inventory CRUD, soft deletion, `part_compatibilities` catalogue, per-SOS technician approval/rejection gating, `MatchingService` integration, atomic stock reservation, and React Inventory Management + Part Discovery pages.
-- **Phase 2 (Messaging & AI):** Gemini-assisted part extraction/photo label reading and WhatsApp Cloud API seller notifications (retaining the in-app Seller Console and regex parser as fallbacks).
+- **Phase 2 (Messaging & AI):** Gemini-assisted part extraction/photo label reading and live WhatsApp delivery verification.
 - **Phase 3 (Fulfillment & Trust):** Backup Circle priority matching, simulated payment protection states, simulated rider tracking with 4-digit OTP closure, listings/rent-in, and demand trends.

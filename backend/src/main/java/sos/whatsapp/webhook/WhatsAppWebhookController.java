@@ -89,7 +89,7 @@ public class WhatsAppWebhookController {
           .body(Map.of("detail", "Malformed JSON webhook payload."));
     }
 
-    if (root == null || !root.isObject() || !root.has("entry")) {
+    if (root == null || !validEnvelope(root)) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
           .body(Map.of("detail", "Invalid WhatsApp webhook payload structure."));
     }
@@ -100,5 +100,46 @@ public class WhatsAppWebhookController {
             "status", "received",
             "messages", summary.messagesProcessed(),
             "statuses", summary.statusesProcessed()));
+  }
+
+  // Validate the entire batch before any offer or delivery state is written.
+  private boolean validEnvelope(JsonNode root) {
+    String phoneId = properties.getPhoneNumberId();
+    String business = properties.getBusinessAccountId();
+    if (phoneId.isBlank() || !"whatsapp_business_account".equals(root.path("object").textValue())
+        || !nonemptyArray(root.path("entry"))) return false;
+    for (JsonNode entry : root.path("entry")) {
+      if (!business.isBlank() && !business.equals(entry.path("id").textValue())) return false;
+      if (!nonemptyArray(entry.path("changes"))) return false;
+      for (JsonNode change : entry.path("changes")) {
+        JsonNode value = change.path("value");
+        if (!"messages".equals(change.path("field").textValue())
+            || !phoneId.equals(value.path("metadata").path("phone_number_id").textValue())
+            || (!value.has("messages") && !value.has("statuses"))) return false;
+        if (value.has("messages") && !nonemptyArray(value.path("messages"))) return false;
+        for (JsonNode msg : value.path("messages")) {
+          if (!validId(msg.path("id")) || !msg.path("from").isTextual()
+              || !msg.path("from").asText().matches("[1-9][0-9]{9,14}")
+              || !msg.path("type").isTextual()
+              || (msg.has("context") && !validId(msg.path("context").path("id")))
+              || ("text".equals(msg.path("type").asText())
+                  && !msg.path("text").path("body").isTextual())) return false;
+        }
+        if (value.has("statuses") && !nonemptyArray(value.path("statuses"))) return false;
+        for (JsonNode status : value.path("statuses")) {
+          if (!validId(status.path("id")) || !status.path("status").isTextual()) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private boolean nonemptyArray(JsonNode node) {
+    return node.isArray() && !node.isEmpty();
+  }
+
+  private boolean validId(JsonNode node) {
+    return node.isTextual() && node.asText().matches("[!-~]{1,128}")
+        && !"unknown".equalsIgnoreCase(node.asText());
   }
 }

@@ -25,7 +25,7 @@ import sos.repository.jpa.entity.SosRequestEntity;
 @Profile("!memory")
 public class JpaSosRequestRepository implements SosRequestRepository {
 
-  private static final int WAVE_SIZE = 3;
+  private static final int WAVE_SIZE = sos.service.MatchingService.WAVE_SIZE;
   private static final String STATUS_OPEN = "OPEN";
   private static final String STATUS_ACCEPTED = "ACCEPTED";
 
@@ -60,6 +60,30 @@ public class JpaSosRequestRepository implements SosRequestRepository {
     return sosRequestRepository.findWithDetailsById(id).map(this::toDomain);
   }
 
+  @Override
+  public Optional<Integer> findIdByPublicRef(String publicRef) {
+    String normalized = SosRequest.normalizePublicRef(publicRef);
+    if (normalized == null) {
+      return Optional.empty();
+    }
+    return sosRequestRepository.findIdByPublicRef(normalized);
+  }
+
+  @Override
+  public Optional<SosRequest> findOpenForReply(int id) {
+    return sosRequestRepository.findByIdForUpdate(id)
+        .filter(row -> STATUS_OPEN.equals(row.getStatus()) && row.getAcceptedSeller() == null)
+        .flatMap(row -> findById(id));
+  }
+
+  @Override
+  public List<SosRequest> findOpenForWhatsApp(long cutoffMillis) {
+    return sosRequestRepository
+        .findDispatchable(STATUS_OPEN, Instant.ofEpochMilli(cutoffMillis)).stream()
+        .map(this::toDomain)
+        .toList();
+  }
+
   private SosRequest createNew(SosRequest request) {
     SellerEntity buyer =
         sellerRepository
@@ -75,6 +99,7 @@ public class JpaSosRequestRepository implements SosRequestRepository {
     SosRequestEntity entity =
         new SosRequestEntity(
             buyer,
+            request.getPublicRef(),
             request.getPart(),
             acceptedSeller == null ? STATUS_OPEN : STATUS_ACCEPTED,
             acceptedSeller,
@@ -172,6 +197,7 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         entity.getAcceptedSeller() == null ? null : entity.getAcceptedSeller().getId();
     return new SosRequest(
         entity.getId(),
+        entity.getPublicRef(),
         entity.getPart(),
         entity.getBuyer().getId(),
         entity.getCreatedAt().toEpochMilli(),

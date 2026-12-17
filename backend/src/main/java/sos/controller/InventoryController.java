@@ -1,5 +1,7 @@
 package sos.controller;
 
+import sos.auth.Access;
+
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,13 +27,15 @@ import sos.service.InventoryService;
 @RestController
 @RequestMapping("/inventory")
 public class InventoryController {
+  private final Access access;
 
   private final InventoryService inventoryService;
   private final AlternativeDiscoveryService alternativeDiscoveryService;
 
-  public InventoryController(
+  public InventoryController(Access access,
       InventoryService inventoryService,
       AlternativeDiscoveryService alternativeDiscoveryService) {
+    this.access = access;
     this.inventoryService = inventoryService;
     this.alternativeDiscoveryService = alternativeDiscoveryService;
   }
@@ -39,6 +43,7 @@ public class InventoryController {
   @PostMapping
   public ResponseEntity<InventoryItemResponse> createItem(
       @RequestBody CreateInventoryRequest request) {
+    access.identity("supplier", request.sellerId());
     return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createItem(request));
   }
 
@@ -46,6 +51,7 @@ public class InventoryController {
   public List<InventoryItemResponse> getSellerInventory(
       @PathVariable("sellerId") int sellerId,
       @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
+    access.identity("supplier", sellerId);
     return inventoryService.getSellerInventory(sellerId, includeInactive);
   }
 
@@ -63,17 +69,21 @@ public class InventoryController {
 
   @GetMapping("/{id}")
   public InventoryItemResponse getItemById(@PathVariable("id") int id) {
-    return inventoryService.getItemById(id);
+    var item = inventoryService.getItemById(id);
+    access.identity("supplier", item.sellerId());
+    return item;
   }
 
   @PatchMapping("/{id}")
   public InventoryItemResponse updateItem(
       @PathVariable("id") int id, @RequestBody UpdateInventoryRequest request) {
+    getItemById(id);
     return inventoryService.updateItem(id, request);
   }
 
   @DeleteMapping("/{id}")
   public InventoryItemResponse deactivateItem(@PathVariable("id") int id) {
+    getItemById(id);
     return inventoryService.deactivateItem(id);
   }
 }

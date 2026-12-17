@@ -83,13 +83,13 @@ export default function ApiTesting({
           </div>
           <div className="field">
             <label className="field-label" htmlFor="api-sos-buyer">
-              buyer (optional seller ID, defaults to 3 on backend)
+              Buyer ID (optional, must match the signed-in buyer)
             </label>
             <input
               id="api-sos-buyer"
               type="number"
               className="input tabular"
-              placeholder="Optional (default 3)"
+              placeholder="Signed-in buyer"
               value={buyerId}
               onChange={(e) => setBuyerId(e.target.value)}
             />

@@ -4,13 +4,7 @@ import java.util.NoSuchElementException;
 import org.springframework.stereotype.Component;
 import sos.repository.SellerRepository;
 
-/**
- * Resolves the active supplier identity for inventory and bulk-import operations.
- *
- * <p>Currently accepts the demo supplier ID from unauthenticated requests and verifies that the
- * seller exists. Once Spring Security is enabled, this boundary will derive the supplier ID from
- * the authenticated principal instead of trusting client-supplied IDs.
- */
+/** Validates supplier existence after the HTTP controller checks session ownership. */
 @Component
 public class SupplierIdentityResolver {
 

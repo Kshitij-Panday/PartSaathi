@@ -6,14 +6,16 @@ import { AlertIcon, SosBoltIcon } from "../common/Icons.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 import PartLabelOcrInput from "./PartLabelOcrInput.jsx";
 
+const DEFAULT_SOS_TEXT = "Need SKF bearing 6205-2RS urgently.";
+
 const EXAMPLE_PARTS = [
-  "Need SKF bearing 6205-2RS urgently.",
+  DEFAULT_SOS_TEXT,
   "Need a replacement proximity sensor.",
   "Need an industrial motor belt.",
 ];
 
-export default function SosForm({ submitting, error, onClearError, onSubmit }) {
-  const [text, setText] = useState("Need SKF bearing 6205-2RS urgently.");
+export default function SosForm({ submitting, error, initialText = "", onClearError, onSubmit }) {
+  const [text, setText] = useState(() => initialText.trim() || DEFAULT_SOS_TEXT);
   const [validationError, setValidationError] = useState("");
 
   async function handleSubmit(event) {

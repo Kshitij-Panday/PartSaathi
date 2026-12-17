@@ -51,6 +51,12 @@ Each item in `offers`:
 
 ---
 
+## Input limits
+
+The parsed SOS part can contain 120 characters. Inventory part numbers must fit 80 characters both after trimming and after normalization. Manufacturer names must fit 120 characters. Descriptions and decision notes must each fit 500. These limits count Unicode code points. Inventory prices must be finite and nonnegative.
+
+The reply requires an explicit Yes or No decision. A Yes requires a finite positive quote. A No accepts zero or an omitted price. Invalid amounts or oversized fields return HTTP 400 with a `detail` message before the write.
+
 ## Error Format
 
 Domain errors are mapped by `GlobalExceptionHandler`:
@@ -72,7 +78,7 @@ Domain errors are mapped by `GlobalExceptionHandler`:
 - **Path Parameters:** None
 - **Request Body (`CreateSosRequest`):**
   - `text` (`string`, required, non-blank)
-  - `buyer` (`integer | null`, optional — defaults to `3` when `null` or omitted)
+  - `buyer` (`integer | null`, optional — defaults to the signed-in buyer when omitted and must match that buyer when supplied)
 - **Validation Rules:**
   - `text == null || text.isBlank()` -> `409 Conflict` `{"detail":"Enter a part"}`
   - `buyer` ID does not exist in `SellerRepository` -> `404 Not Found` `{"detail":"Unknown buyer"}`
@@ -198,7 +204,7 @@ curl.exe -s http://localhost:8080/sos/1
 - **Request Body (`SellerReplyRequest`):**
   - `seller` (`integer`, required) — ID of a seller already pinged in the active wave(s)
   - `yes` (`boolean`, required) — `true` if the seller can supply, `false` to decline
-  - `price` (`number`, required) — Quoted price (e.g. `450` when `yes: true`, `0` when `yes: false`)
+  - `price` (`number`, required for Yes, defaults to zero for No) — Finite positive amount for a Yes reply. A No reply uses zero.
 - **Validation Rules:**
   - Request `id` does not exist -> `404 Not Found` `{"detail":"Request not found"}`
   - Request already has `accepted != null`, or `seller` is not in the currently pinged wave slice -> `409 Conflict` `{"detail":"Request closed or seller not pinged"}`
@@ -338,7 +344,7 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 
 ## 5. Inventory Management APIs (`InventoryController`)
 
-> **Demo Access Note:** Seller selection on inventory management endpoints is demonstration functionality until supplier authentication is implemented. Buyer-facing search and alternative discovery endpoints mask `sellerName` as `"Seller <id>"`.
+> **Account access** — Inventory management requires a supplier session and matching supplier ID. See [account setup and HTTP headers](docs/astra/accounts.md). Buyer-facing search and alternative discovery endpoints mask `sellerName` as `"Seller <id>"`.
 
 ### 5.1 Create Inventory Item
 - **Method & URL:** `POST /inventory`
@@ -398,14 +404,14 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 - **Method & URL:** `POST /sos/{id}/matches/{matchId}/decision`
 - **Status:** `200 OK` → `SosAlternativeMatchResponse`
 - **Request Body (`TechnicianDecisionRequest`):** `{ "decision": "APPROVE" | "REJECT", "notes": string | null }`
-- **Note:** Demonstration technician workflow until user authentication is implemented. Approving unlocks that specific match for SOS dispatch and buyer acceptance; rejecting prevents dispatch and acceptance.
+- Only the currently assigned technician can decide an alternative on an open SOS. Approving unlocks that specific match for SOS dispatch and buyer acceptance; rejecting prevents dispatch and acceptance.
 - **Errors:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (request already accepted or match does not require approval).
 
 ---
 
 ## 7. Bulk Inventory Import APIs (`InventoryImportController`)
 
-> **Demo Access Note:** Until Spring Security authentication is implemented, `sellerId` is resolved through `SupplierIdentityResolver` from the request parameter/body. Preview and header-remapping operations never modify `inventory_items`.
+> **Supplier access** — All import endpoints require a signed-in supplier. The controller checks the requested seller ID against the session before the import service validates the seller and batch ownership. Uploads use cookies and the X-PartSaathi header like other writes. Let the browser set the multipart boundary. Preview and header-remapping operations never modify `inventory_items`.
 
 ### 7.1 Upload & Preview CSV / Excel (`.xlsx`) Import
 - **Method & URL:** `POST /inventory/import/preview`

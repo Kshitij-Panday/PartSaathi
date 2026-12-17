@@ -90,6 +90,10 @@ public class RequestSellerEntity {
     return waveNumber;
   }
 
+  public void setWaveNumber(int waveNumber) {
+    this.waveNumber = waveNumber;
+  }
+
   public String getDispatchStatus() {
     return dispatchStatus;
   }

@@ -1,5 +1,7 @@
 package sos.controller;
 
+import sos.auth.Access;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -9,7 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 import sos.dto.request.TechnicianDecisionRequest;
 import sos.dto.response.SosAlternativeMatchResponse;
 import sos.dto.response.SosAlternativesResponse;
-import sos.service.AlternativeDiscoveryService;
 
 /**
  * REST controller exposing per-SOS alternative recommendations and technician approval decisions.
@@ -17,16 +18,13 @@ import sos.service.AlternativeDiscoveryService;
 @RestController
 @RequestMapping("/sos/{id}")
 public class SosAlternativeController {
+  private final Access access;
 
-  private final AlternativeDiscoveryService alternativeDiscoveryService;
-
-  public SosAlternativeController(AlternativeDiscoveryService alternativeDiscoveryService) {
-    this.alternativeDiscoveryService = alternativeDiscoveryService;
-  }
+  public SosAlternativeController(Access access) { this.access = access; }
 
   @GetMapping("/alternatives")
   public SosAlternativesResponse getSosAlternatives(@PathVariable("id") int requestId) {
-    return alternativeDiscoveryService.getSosAlternatives(requestId);
+    return access.inspect(requestId);
   }
 
   @PostMapping("/matches/{matchId}/decision")
@@ -34,6 +32,6 @@ public class SosAlternativeController {
       @PathVariable("id") int requestId,
       @PathVariable("matchId") int matchId,
       @RequestBody TechnicianDecisionRequest request) {
-    return alternativeDiscoveryService.recordDecision(requestId, matchId, request);
+    return access.decide(requestId, matchId, request);
   }
 }

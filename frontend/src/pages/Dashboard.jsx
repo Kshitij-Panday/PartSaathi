@@ -5,8 +5,6 @@ import {
   CheckCircleIcon,
   PackageIcon,
   SosBoltIcon,
-  StoreIcon,
-  TerminalIcon,
 } from "../components/common/Icons.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
 import { IS_JUDGE_MODE } from "../config/appMode.js";
@@ -156,52 +154,18 @@ export default function Dashboard({
         <div className="card stack">
           <div className="row">
             <PackageIcon size={18} />
-            <h3 className="card-title">Supplier Inventory Workspace</h3>
+            <h3 className="card-title">Part Search</h3>
           </div>
           <p className="card-subtitle">
-            Manage supplier spare-part inventory, technical specifications, stock availability, and search alternative components.
+            Find available stock and compare possible substitutes before raising an SOS.
           </p>
           <div className="row">
-            <Button variant="secondary" size="sm" onClick={() => onNavigate("inventory")}>
-              Manage Inventory
-            </Button>
             <Button variant="ghost" size="sm" onClick={() => onNavigate("inventory-search")}>
               Part Search
             </Button>
           </div>
         </div>
 
-        {IS_JUDGE_MODE ? (
-          <div className="card stack">
-            <div className="row">
-              <StoreIcon size={18} />
-              <h3 className="card-title">Supplier Response Workspace</h3>
-            </div>
-            <p className="card-subtitle">
-              Respond to active SOS requests with spare-part availability and pricing quotes across matched suppliers.
-            </p>
-            <div>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate("seller-console")}>
-                Open Response Workspace
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="card stack">
-            <div className="row">
-              <TerminalIcon size={18} />
-              <h3 className="card-title">API Testing</h3>
-            </div>
-            <p className="card-subtitle">
-              Inspect raw HTTP statuses and JSON payloads for the core Spring Boot SOS endpoints.
-            </p>
-            <div>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate("api-testing")}>
-                Open API Console
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="grid-2">
@@ -237,15 +201,11 @@ export default function Dashboard({
         <section className="card stack">
           <div className="row-between">
             <h3 className="card-title">
-              {IS_JUDGE_MODE ? "Evaluation Environment & Recent Requests" : "Session vs. Backend Scope"}
+              Recent requests
             </h3>
-            {!IS_JUDGE_MODE && <StatusBadge variant="neutral">PostgreSQL / JPA</StatusBadge>}
           </div>
-          <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-            {IS_JUDGE_MODE
-              ? "This evaluation environment uses sample supplier data and simulated supplier interactions. Live supplier onboarding and logistics integrations are not connected."
-              : `Requests listed below reflect SOS requests opened or created during this browser session (${sessionRequests.length} tracked).`}
-          </p>
+          <Button variant="secondary" onClick={() => onNavigate("history")}>View request history</Button>
+          <p className="card-subtitle">Requests opened or created in this session appear here.</p>
           {sessionRequests.length > 0 && (
             <div className="row">
               {sessionRequests.map((req) => (
@@ -259,11 +219,6 @@ export default function Dashboard({
                 </Button>
               ))}
             </div>
-          )}
-          {!IS_JUDGE_MODE && (
-            <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-              Developer mode active: API Testing console and backend diagnostic details are visible. Set <code className="mono">VITE_APP_MODE=judge</code> for presentation mode.
-            </p>
           )}
         </section>
       </div>

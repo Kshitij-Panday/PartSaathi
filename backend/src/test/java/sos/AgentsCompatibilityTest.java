@@ -25,6 +25,8 @@ class AgentsCompatibilityTest {
     mockMvc
         .perform(
             post("/sos")
+                .sessionAttr("account", new sos.auth.Sessions.User("buyer", "buyer", 3))
+                .header("X-PartSaathi", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"need bearing 6205-2RS urgently\"}"))
         .andExpect(status().isOk())

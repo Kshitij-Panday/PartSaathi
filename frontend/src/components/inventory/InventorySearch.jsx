@@ -17,6 +17,7 @@ export default function InventorySearch({
   onRaiseSosForPart,
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const activeSearchedPart = initialQuery.trim();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -89,10 +90,10 @@ export default function InventorySearch({
           title="No active available stock for this exact part"
           description="Inactive and zero-quantity records are excluded from buyer availability search. Review discovered alternatives below or raise an SOS."
           action={
-            onRaiseSosForPart && query.trim() ? (
-              <Button variant="sos" size="sm" onClick={() => onRaiseSosForPart(query.trim())}>
+            onRaiseSosForPart && activeSearchedPart ? (
+              <Button variant="sos" size="sm" onClick={() => onRaiseSosForPart(activeSearchedPart)}>
                 <SosBoltIcon size={15} />
-                Raise SOS for {query.trim().toUpperCase()}
+                Raise SOS for {activeSearchedPart.toUpperCase()}
               </Button>
             ) : null
           }

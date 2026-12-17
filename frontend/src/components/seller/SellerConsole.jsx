@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { IS_JUDGE_MODE } from "../../config/appMode.js";
 import { getSosAlternatives } from "../../services/inventoryApi.js";
 import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../../utils/routeLabel.js";
 import Button from "../common/Button.jsx";
 import EmptyState from "../common/EmptyState.jsx";
 import ErrorMessage from "../common/ErrorMessage.jsx";
-import { AlertIcon, RefreshIcon, StoreIcon } from "../common/Icons.jsx";
+import { RefreshIcon, StoreIcon } from "../common/Icons.jsx";
 import LoadingSpinner from "../common/LoadingSpinner.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 import SellerReplyCard from "./SellerReplyCard.jsx";
@@ -22,7 +21,7 @@ export default function SellerConsole({
   onSubmitReply,
 }) {
   const [requestIdInput, setRequestIdInput] = useState(
-    activeRequest?.id ? String(activeRequest.id) : "1"
+    activeRequest?.id ? String(activeRequest.id) : ""
   );
   const [loadedRequest, setLoadedRequest] = useState(activeRequest || null);
   const [loadedAlternatives, setLoadedAlternatives] = useState(activeAlternatives || null);
@@ -75,36 +74,12 @@ export default function SellerConsole({
 
   return (
     <div className="stack">
-      {!IS_JUDGE_MODE && (
-        <div className="alert alert-warning">
-          <div className="row" style={{ gap: "10px" }}>
-            <AlertIcon size={18} />
-            <div>
-              <div className="row" style={{ gap: "8px", marginBottom: "2px" }}>
-                <strong>SUPPLIER RESPONSE WORKSPACE</strong>
-                <StatusBadge variant="demo">Demo / Development Only</StatusBadge>
-              </div>
-              <span>
-                Supplier authentication and supplier-specific inbox APIs are not implemented. Load an existing SOS request ID below to submit supplier quotes.
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
       <section className="card stack">
         <div className="row-between">
           <div>
             <h2 className="card-title">Load SOS Request</h2>
             <p className="card-subtitle">
-              {IS_JUDGE_MODE ? (
-                "Load an active SOS request to inspect matched suppliers and submit a quotation."
-              ) : (
-                <>
-                  Fetches live request state and pinged suppliers from{" "}
-                  <code className="mono">GET /sos/&#123;id&#125;</code>.
-                </>
-              )}
+              Choose a request from your supplier inbox or enter its number here.
             </p>
           </div>
           {sessionRequests.length > 0 && (
@@ -167,7 +142,7 @@ export default function SellerConsole({
         <EmptyState
           icon={<StoreIcon size={20} />}
           title="No SOS request loaded"
-          description="Enter an existing SOS request ID above (or raise an SOS first) to view matched suppliers and submit a reply."
+          description="Open your supplier inbox to find requests available to you."
         />
       ) : (
         <>

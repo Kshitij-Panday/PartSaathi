@@ -1,5 +1,7 @@
 package sos.controller;
 
+import sos.auth.Access;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -30,10 +32,12 @@ import sos.service.importing.InventoryImportService;
 public class InventoryImportController {
 
   private final InventoryImportService importService;
+  private final Access access;
   private final ObjectMapper objectMapper;
 
   public InventoryImportController(
-      InventoryImportService importService, ObjectMapper objectMapper) {
+      InventoryImportService importService, ObjectMapper objectMapper, Access access) {
+    this.access = access;
     this.importService = importService;
     this.objectMapper = objectMapper;
   }
@@ -43,6 +47,7 @@ public class InventoryImportController {
       @RequestParam("sellerId") Integer sellerId,
       @RequestParam("file") MultipartFile file,
       @RequestParam(name = "columnMapping", required = false) String columnMappingJson) {
+    access.identity("supplier", sellerId);
     if (file == null || file.isEmpty()) {
       throw new IllegalArgumentException("Uploaded file is empty");
     }
@@ -61,30 +66,35 @@ public class InventoryImportController {
     if (request == null) {
       throw new IllegalArgumentException("Mapping payload is required");
     }
+    access.identity("supplier", request.sellerId());
     return importService.remapBatch(batchId, request.sellerId(), request.columnMapping());
   }
 
   @PostMapping("/{batchId}/confirm")
   public InventoryImportCommitResponse confirmImport(
       @PathVariable("batchId") int batchId, @RequestBody ConfirmInventoryImportRequest request) {
+    access.identity("supplier", request.sellerId());
     return importService.confirmImport(batchId, request);
   }
 
   @PostMapping("/{batchId}/cancel")
   public InventoryImportBatchSummaryResponse cancelBatch(
       @PathVariable("batchId") int batchId, @RequestParam("sellerId") Integer sellerId) {
+    access.identity("supplier", sellerId);
     return importService.cancelBatch(batchId, sellerId);
   }
 
   @GetMapping("/seller/{sellerId}")
   public List<InventoryImportBatchSummaryResponse> getImportHistory(
       @PathVariable("sellerId") Integer sellerId) {
+    access.identity("supplier", sellerId);
     return importService.getImportHistory(sellerId);
   }
 
   @GetMapping("/{batchId}")
   public InventoryImportPreviewResponse getBatchDetails(
       @PathVariable("batchId") int batchId, @RequestParam("sellerId") Integer sellerId) {
+    access.identity("supplier", sellerId);
     return importService.getBatchDetails(batchId, sellerId);
   }
 

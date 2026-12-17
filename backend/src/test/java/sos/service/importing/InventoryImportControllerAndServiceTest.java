@@ -50,6 +50,7 @@ import sos.service.part.PartNumberExtractor;
 class InventoryImportControllerAndServiceTest {
 
   @Autowired private MockMvc mockMvc;
+  private final sos.auth.Sessions.User supplier = new sos.auth.Sessions.User("factory", "supplier", 1);
   @Autowired private ObjectMapper objectMapper;
   @Autowired private InventoryRepository inventoryRepository;
   @Autowired private InventoryImportRepository importRepository;
@@ -58,6 +59,23 @@ class InventoryImportControllerAndServiceTest {
   @Autowired private ImportHeaderMapper headerMapper;
   @Autowired private SupplierIdentityResolver supplierIdentityResolver;
   @Autowired private PartNumberExtractor partNumberExtractor;
+
+  @Test
+  void importRequiresAuthenticatedSupplierAndRejectsOtherSellerIds() throws Exception {
+    mockMvc.perform(get("/inventory/import/seller/1")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/inventory/import/seller/1")
+        .sessionAttr("account", new sos.auth.Sessions.User("buyer", "buyer", 1)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/inventory/import/seller/2").sessionAttr("account", supplier))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(multipart("/inventory/import/preview")
+        .file("file", "Part Number,Quantity\nX,1".getBytes(StandardCharsets.UTF_8))
+        .param("sellerId", "2").sessionAttr("account", supplier).header("X-PartSaathi", "1"))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/inventory/import/1/confirm").sessionAttr("account", supplier)
+        .header("X-PartSaathi", "1").contentType(MediaType.APPLICATION_JSON)
+        .content("{\"sellerId\":2}")).andExpect(status().isForbidden());
+  }
 
   @Test
   void previewAndPartialValidImportCommitLeavesInvalidRowsUncommitted() throws Exception {
@@ -75,7 +93,8 @@ class InventoryImportControllerAndServiceTest {
 
     MvcResult previewResult =
         mockMvc
-            .perform(multipart("/inventory/import/preview").file(file).param("sellerId", "1"))
+            .perform(multipart("/inventory/import/preview").file(file).param("sellerId", "1")
+                .sessionAttr("account", supplier).header("X-PartSaathi", "1"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("PENDING_CONFIRMATION"))
             .andExpect(jsonPath("$.summary.totalRows").value(4))
@@ -94,6 +113,7 @@ class InventoryImportControllerAndServiceTest {
     mockMvc
         .perform(
             post("/inventory/import/" + batchId + "/confirm")
+                .sessionAttr("account", supplier).header("X-PartSaathi", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"sellerId\":1,\"conflictPolicy\":\"SKIP\",\"selectedRowNumbers\":[1,3]}"))
@@ -104,6 +124,7 @@ class InventoryImportControllerAndServiceTest {
     mockMvc
         .perform(
             post("/inventory/import/" + batchId + "/confirm")
+                .sessionAttr("account", supplier).header("X-PartSaathi", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"sellerId\":1,\"conflictPolicy\":\"SKIP\",\"selectedRowNumbers\":[1]}"))
@@ -120,7 +141,7 @@ class InventoryImportControllerAndServiceTest {
 
     // Import history reflects committed batch.
     mockMvc
-        .perform(get("/inventory/import/seller/1"))
+        .perform(get("/inventory/import/seller/1").sessionAttr("account", supplier))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].batchId").value(batchId))
         .andExpect(jsonPath("$[0].insertedCount").value(1));
@@ -274,8 +295,8 @@ class InventoryImportControllerAndServiceTest {
           }
 
           @Override
-          public boolean reserveOneUnit(int inventoryItemId) {
-            return inventoryRepository.reserveOneUnit(inventoryItemId);
+          public boolean reserveOneUnit(int inventoryItemId, int sellerId, String normalizedPartNumber) {
+            return inventoryRepository.reserveOneUnit(inventoryItemId, sellerId, normalizedPartNumber);
           }
         };
 
@@ -316,7 +337,8 @@ class InventoryImportControllerAndServiceTest {
 
     MvcResult previewRes =
         mockMvc
-            .perform(multipart("/inventory/import/preview").file(file).param("sellerId", "1"))
+            .perform(multipart("/inventory/import/preview").file(file).param("sellerId", "1")
+                .sessionAttr("account", supplier).header("X-PartSaathi", "1"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.summary.invalidCount").value(1))
             .andReturn();
@@ -327,6 +349,7 @@ class InventoryImportControllerAndServiceTest {
     mockMvc
         .perform(
             post("/inventory/import/" + batchId + "/preview-mapping")
+                .sessionAttr("account", supplier).header("X-PartSaathi", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"sellerId\":1,\"columnMapping\":{\"partNumber\":\"ColX\",\"quantity\":\"ColY\"}}"))

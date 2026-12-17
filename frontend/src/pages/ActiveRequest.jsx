@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import EmptyState from "../components/common/EmptyState.jsx";
@@ -10,15 +10,14 @@ import AlternativeComparison from "../components/inventory/AlternativeComparison
 import OfferList from "../components/sos/OfferList.jsx";
 import RequestTimeline from "../components/sos/RequestTimeline.jsx";
 import SosRequestCard from "../components/sos/SosRequestCard.jsx";
-import {
-  getSosAlternatives,
-  submitTechnicianDecision,
-} from "../services/inventoryApi.js";
+import { submitTechnicianDecision } from "../services/inventoryApi.js";
 import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../utils/routeLabel.js";
 
 export default function ActiveRequest({
   activeRequest,
   activeAlternatives,
+  alternativesLoading,
+  alternativesError,
   loading,
   submitting,
   error,
@@ -27,39 +26,26 @@ export default function ActiveRequest({
   onDismissCreatedNotice,
   onToggleAutoPolling,
   onClearError,
+  onClearAlternativesError,
+  onRetryAlternatives,
   onRefresh,
   onAcceptOffer,
   onNavigate,
 }) {
   const [lookupId, setLookupId] = useState("");
   const [pendingAcceptOffer, setPendingAcceptOffer] = useState(null);
-  const [sosAlternatives, setSosAlternatives] = useState(activeAlternatives || null);
   const [decisionSubmitting, setDecisionSubmitting] = useState(false);
   const [decisionFeedback, setDecisionFeedback] = useState("");
   const [decisionError, setDecisionError] = useState("");
 
-  useEffect(() => {
-    if (activeAlternatives && activeAlternatives.sosId === activeRequest?.id) {
-      setSosAlternatives(activeAlternatives);
-    }
-  }, [activeAlternatives, activeRequest?.id]);
-
-  const loadAlternatives = useCallback(async (sosId) => {
-    if (!sosId) {
-      setSosAlternatives(null);
-      return;
-    }
-    try {
-      const res = await getSosAlternatives(sosId);
-      setSosAlternatives(res.data);
-    } catch {
-      // Non-blocking fallback
-    }
-  }, []);
+  const mountedRequestIdRef = useRef(activeRequest?.id ?? null);
 
   useEffect(() => {
-    loadAlternatives(activeRequest?.id);
-  }, [activeRequest?.id, activeRequest?.accepted, loadAlternatives]);
+    mountedRequestIdRef.current = activeRequest?.id ?? null;
+    return () => {
+      mountedRequestIdRef.current = null;
+    };
+  }, [activeRequest?.id]);
 
   async function handleLookup(event) {
     event.preventDefault();
@@ -87,14 +73,16 @@ export default function ActiveRequest({
 
   async function handleDecideAlternative(matchId, decision, notes) {
     if (!activeRequest) return;
+    const targetId = activeRequest.id;
     setDecisionSubmitting(true);
     setDecisionError("");
     setDecisionFeedback("");
     try {
-      const res = await submitTechnicianDecision(activeRequest.id, matchId, {
+      const res = await submitTechnicianDecision(targetId, matchId, {
         decision,
         notes,
       });
+      if (mountedRequestIdRef.current !== targetId) return;
       const label =
         res.data.technicianDecision === "APPROVE"
           ? "Technician-Approved Potential Alternative"
@@ -102,16 +90,22 @@ export default function ActiveRequest({
       setDecisionFeedback(
         `${label} recorded for ${res.data.matchedPartNumber} (${res.data.sellerName}).`
       );
-      await loadAlternatives(activeRequest.id);
-      await onRefresh(activeRequest.id, { silent: true });
+      await onRefresh(targetId, { silent: true });
     } catch (err) {
+      if (mountedRequestIdRef.current !== targetId) return;
       setDecisionError(err?.message || "Failed to record technician decision.");
     } finally {
-      setDecisionSubmitting(false);
+      if (mountedRequestIdRef.current === targetId) {
+        setDecisionSubmitting(false);
+      }
     }
   }
 
   const isClosed = activeRequest?.accepted != null;
+  const sosAlternatives =
+    activeAlternatives && activeAlternatives.sosId === activeRequest?.id
+      ? activeAlternatives
+      : null;
   const altBySeller = indexAlternativesBySeller(sosAlternatives);
   const pendingOfferRoute = pendingAcceptOffer
     ? resolveOfferRouteDisplay(pendingAcceptOffer, altBySeller[pendingAcceptOffer.seller])
@@ -119,7 +113,7 @@ export default function ActiveRequest({
 
   return (
     <div className="stack">
-      {createdNotice && (
+      {createdNotice && activeRequest?.id === createdNotice.id && (
         <div className="alert alert-success" role="status">
           <div className="row" style={{ gap: "8px" }}>
             <CheckCircleIcon size={17} />
@@ -183,7 +177,7 @@ export default function ActiveRequest({
                 variant="primary"
                 size="sm"
                 loading={loading}
-                onClick={() => onRefresh(activeRequest.id)}
+                onClick={() => onRefresh(activeRequest.id).catch(() => {})}
               >
                 <RefreshIcon size={15} />
                 Refresh Status
@@ -223,6 +217,24 @@ export default function ActiveRequest({
             onOpenSellerConsole={() => onNavigate("seller-console")}
           />
 
+          {alternativesError && (
+            <div className="card row-between">
+              <ErrorMessage
+                message={`Could not load alternatives. ${alternativesError}`}
+                onDismiss={onClearAlternativesError}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={alternativesLoading}
+                onClick={() => onRetryAlternatives?.(activeRequest.id)}
+              >
+                <RefreshIcon size={14} />
+                Retry Alternatives
+              </Button>
+            </div>
+          )}
           <ErrorMessage message={decisionError} onDismiss={() => setDecisionError("")} />
           {decisionFeedback && (
             <div className="alert alert-success" role="status">

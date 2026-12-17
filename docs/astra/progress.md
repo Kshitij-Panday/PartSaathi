@@ -1,4 +1,4 @@
-# PartSaathi progress · 16 December 2026
+# PartSaathi progress · 17 December 2026
 
 Branch `feature/astra-core-development` starts at `190dd9b`. The [matrix](audit.md) is a snapshot of the two development heads. This log records verified changes since then. [Engineering notes](engineering-notes.md) cover dependencies and resource checks.
 
@@ -33,9 +33,16 @@ Gemini 4 Hydrogen separated supplier state in `InventoryPage.jsx`. Switching now
 
 The [browser suite](../../frontend/tests/browser/README.md) ran against a production Vite build and a disposable Spring memory API. The original passed only the two CRUD scenarios. All 10 passed after the patch, including failed switch and retry, delayed successes and failures, switching during writes, filter races and loads at 390 and 1366 px. A successful write followed by a supplier switch dropped from four calls to three. CRUD stayed at 10 requests. The measured gzip bundle rose from 67,489 to 67,621 bytes. This UI fix does not supply server-side authorization.
 
+## Stage 3 · Active SOS synchronization verified
+
+The earlier handoff left no Stage 3 source changes on the Desktop branch. On 17 December the restarted Gemini 4 Hydrogen stage moved alternatives loading into `useSos.js`. Selection and read guards protect the current SOS from old poll, lookup and restore results. `ActiveRequest.jsx` offers a separate retry. `App.jsx` resets local controls on a request switch.
+
+All 10 targeted Chromium scenarios failed on `1505cad` and passed on the new Vite build. The 10 Stage 2 regressions also passed. Alternatives reads across the targeted scenarios fell from 55 to 24. The gzip bundle changed from 67,621 to 68,146 bytes. The live browser demonstration used synthetic SOS #1, a ₹450 quote and one reserved 6205-2RS unit. Temporary memory data resets when the demo API stops.
+
+Remote `main` now contains the P3 merge at `5d68f5b`. This branch remains separate. Review both App.jsx and SosForm.jsx before integration and keep the OCR confirmation callback. [Six product experiments](ideas.md) are proposals only.
+
 ## Prioritized work
 
-2. **P0** Prevent stale SOS alternatives and out-of-order responses. Remove duplicate loads.
 3. **P0** Carry the searched part into the SOS form and verify the submitted payload.
 4. **P0** Validate seller quote values and bound request lengths to match database columns.
 5. **P0** Reconcile approval, wave eligibility, rejection and request closure with the dispatch table. Test counter and inventory write races.

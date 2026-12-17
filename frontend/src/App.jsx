@@ -79,6 +79,7 @@ export default function App() {
   }
 
   async function handleSelectSessionRequest(id) {
+    setCreatedNotice(null);
     try {
       await sos.refreshRequest(id);
       navigate("active");
@@ -120,8 +121,11 @@ export default function App() {
 
       {currentPage === "active" && (
         <ActiveRequest
+          key={sos.activeRequest?.id ?? "none"}
           activeRequest={sos.activeRequest}
           activeAlternatives={sos.activeAlternatives}
+          alternativesLoading={sos.alternativesLoading}
+          alternativesError={sos.alternativesError}
           loading={sos.loading}
           submitting={sos.submitting}
           error={sos.error}
@@ -130,6 +134,8 @@ export default function App() {
           onDismissCreatedNotice={() => setCreatedNotice(null)}
           onToggleAutoPolling={sos.setAutoPolling}
           onClearError={sos.clearError}
+          onClearAlternativesError={sos.clearAlternativesError}
+          onRetryAlternatives={sos.syncAlternatives}
           onRefresh={sos.refreshRequest}
           onAcceptOffer={sos.acceptOffer}
           onNavigate={navigate}

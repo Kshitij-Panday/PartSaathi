@@ -36,6 +36,8 @@ function readSessionRequestId() {
 export function useSos() {
   const [activeRequest, setActiveRequest] = useState(null);
   const [activeAlternatives, setActiveAlternatives] = useState(null);
+  const [alternativesLoading, setAlternativesLoading] = useState(false);
+  const [alternativesError, setAlternativesError] = useState("");
   const [sessionRequests, setSessionRequests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -45,23 +47,41 @@ export function useSos() {
   const [autoPolling, setAutoPolling] = useState(true);
 
   const submittingRef = useRef(false);
-  const pollingInFlightRef = useRef(false);
+  const alternativesInFlight = useRef(null);
+  const activeRequestIdRef = useRef(null);
+  const selectionSeqRef = useRef(0);
+  const alternativesSeqRef = useRef(0);
 
   const syncAlternatives = useCallback(async (sosId) => {
-    if (!sosId) {
-      setActiveAlternatives(null);
-      return null;
-    }
+    if (!sosId || activeRequestIdRef.current !== sosId) return;
+    const seq = ++alternativesSeqRef.current;
+    alternativesInFlight.current = sosId;
+    setAlternativesLoading(true);
+    setAlternativesError("");
+    setActiveAlternatives((prev) => (prev?.sosId === sosId ? prev : null));
     try {
       const res = await getSosAlternativesApi(sosId);
+      if (alternativesSeqRef.current !== seq || activeRequestIdRef.current !== sosId) {
+        return null;
+      }
       setActiveAlternatives(res.data);
       return res.data;
-    } catch {
+    } catch (err) {
+      if (alternativesSeqRef.current !== seq || activeRequestIdRef.current !== sosId) {
+        return null;
+      }
+      setActiveAlternatives(null);
+      setAlternativesError(err?.message || "Failed to load spare-part alternatives.");
       return null;
+    } finally {
+      if (alternativesSeqRef.current === seq) {
+        alternativesInFlight.current = null;
+        setAlternativesLoading(false);
+      }
     }
   }, []);
 
-  const recordSuccess = useCallback((result, { setAsActive = true } = {}) => {
+  const recordSuccess = useCallback((result, { setAsActive = true, polling = false } = {}) => {
     const sos = result.data;
     setApiConnected(true);
     setError("");
@@ -76,9 +96,13 @@ export function useSos() {
     });
 
     if (setAsActive) {
+      activeRequestIdRef.current = sos.id;
       setActiveRequest(sos);
       saveSessionRequestId(sos.id);
-      syncAlternatives(sos.id);
+      // A slow alternatives read must get a chance to finish between status polls.
+      if (!polling || sos.accepted != null || alternativesInFlight.current !== sos.id) {
+        syncAlternatives(sos.id);
+      }
     }
 
     setSessionRequests((prev) => {
@@ -126,15 +150,16 @@ export function useSos() {
     if (!savedId) return;
 
     let cancelled = false;
+    const seq = selectionSeqRef.current;
     setLoading(true);
     getSosStatusApi(savedId)
       .then((result) => {
-        if (!cancelled) {
+        if (!cancelled && selectionSeqRef.current === seq) {
           recordSuccess(result, { setAsActive: true });
         }
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || selectionSeqRef.current !== seq) return;
         if (err instanceof ApiError && err.status === 404) {
           // Backend was restarted (in-memory store cleared); drop stale session ID silently.
           saveSessionRequestId(null);
@@ -145,7 +170,7 @@ export function useSos() {
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && selectionSeqRef.current === seq) setLoading(false);
       });
 
     return () => {
@@ -154,54 +179,80 @@ export function useSos() {
   }, [recordSuccess]);
 
   const refreshRequest = useCallback(
-    async (id = activeRequest?.id, { silent = false } = {}) => {
+    async (id = activeRequestIdRef.current, { silent = false } = {}) => {
       if (!id) return null;
+      if (silent && activeRequestIdRef.current !== id) return null;
+      const seq = silent ? selectionSeqRef.current : ++selectionSeqRef.current;
       if (!silent) setLoading(true);
       try {
         const result = await getSosStatusApi(id);
+        if (selectionSeqRef.current !== seq || (silent && activeRequestIdRef.current !== id)) {
+          return null;
+        }
         return recordSuccess(result, { setAsActive: true });
       } catch (err) {
+        if (selectionSeqRef.current !== seq || (silent && activeRequestIdRef.current !== id)) {
+          return null;
+        }
         recordError(err, "GET", `/sos/${id}`);
         throw err;
       } finally {
-        if (!silent) setLoading(false);
+        if (!silent && selectionSeqRef.current === seq) setLoading(false);
       }
     },
-    [activeRequest?.id, recordError, recordSuccess]
+    [recordError, recordSuccess]
   );
 
   // Poll GET /sos/{id} only while request is active (not accepted) and autoPolling is enabled.
   useEffect(() => {
-    if (!activeRequest || activeRequest.accepted != null || !autoPolling) {
+    const polledId = activeRequest?.id;
+    if (loading || !polledId || activeRequest?.accepted != null || !autoPolling) {
       return undefined;
     }
 
+    let cancelled = false;
+    let inFlight = false;
     const intervalId = setInterval(async () => {
-      if (pollingInFlightRef.current || submittingRef.current) return;
-      pollingInFlightRef.current = true;
+      if (inFlight || submittingRef.current) return;
+      const seq = selectionSeqRef.current;
+      inFlight = true;
       try {
-        const result = await getSosStatusApi(activeRequest.id);
-        recordSuccess(result, { setAsActive: true });
+        const result = await getSosStatusApi(polledId);
+        if (cancelled || selectionSeqRef.current !== seq || activeRequestIdRef.current !== polledId) {
+          return;
+        }
+        recordSuccess(result, { polling: true });
       } catch (err) {
-        recordError(err, "GET", `/sos/${activeRequest.id}`);
+        if (cancelled || selectionSeqRef.current !== seq || activeRequestIdRef.current !== polledId) {
+          return;
+        }
+        recordError(err, "GET", `/sos/${polledId}`);
       } finally {
-        pollingInFlightRef.current = false;
+        inFlight = false;
       }
     }, POLL_INTERVAL_MS);
 
-    return () => clearInterval(intervalId);
-  }, [activeRequest, autoPolling, recordError, recordSuccess]);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [activeRequest?.id, activeRequest?.accepted, autoPolling, loading, recordError, recordSuccess]);
 
   const createSos = useCallback(
     async ({ text, buyer } = {}) => {
       if (submittingRef.current) return null;
+      const seq = ++selectionSeqRef.current;
+      setLoading(false);
       submittingRef.current = true;
       setSubmitting(true);
       try {
         const result = await createSosApi({ text, buyer });
+        if (selectionSeqRef.current !== seq) return null;
         return recordSuccess(result, { setAsActive: true });
       } catch (err) {
-        recordError(err, "POST", "/sos");
+        if (selectionSeqRef.current === seq) {
+          recordError(err, "POST", "/sos");
+        }
         throw err;
       } finally {
         submittingRef.current = false;
@@ -214,64 +265,79 @@ export function useSos() {
   const submitReply = useCallback(
     async (id, { seller, yes, price }) => {
       if (submittingRef.current) return null;
+      const seq = selectionSeqRef.current;
       submittingRef.current = true;
       setSubmitting(true);
       try {
         const result = await submitSellerReplyApi(id, { seller, yes, price });
-        const shouldActivate = activeRequest == null || activeRequest.id === result.data.id;
+        if (selectionSeqRef.current !== seq) return result.data;
+        const shouldActivate =
+          activeRequestIdRef.current == null || activeRequestIdRef.current === result.data.id;
         return recordSuccess(result, { setAsActive: shouldActivate });
       } catch (err) {
-        recordError(err, "POST", `/sos/${id}/reply`);
+        if (selectionSeqRef.current === seq) recordError(err, "POST", `/sos/${id}/reply`);
         throw err;
       } finally {
         submittingRef.current = false;
         setSubmitting(false);
       }
     },
-    [activeRequest, recordError, recordSuccess]
+    [recordError, recordSuccess]
   );
 
   const acceptOffer = useCallback(
     async (id, sellerId) => {
       if (submittingRef.current) return null;
+      const seq = selectionSeqRef.current;
       submittingRef.current = true;
       setSubmitting(true);
       try {
         const result = await acceptOfferApi(id, sellerId);
-        const shouldActivate = activeRequest == null || activeRequest.id === result.data.id;
+        if (selectionSeqRef.current !== seq) return result.data;
+        const shouldActivate =
+          activeRequestIdRef.current == null || activeRequestIdRef.current === result.data.id;
         return recordSuccess(result, { setAsActive: shouldActivate });
       } catch (err) {
-        recordError(err, "POST", `/sos/${id}/accept/${sellerId}`);
+        if (selectionSeqRef.current === seq) recordError(err, "POST", `/sos/${id}/accept/${sellerId}`);
         throw err;
       } finally {
         submittingRef.current = false;
         setSubmitting(false);
       }
     },
-    [activeRequest, recordError, recordSuccess]
+    [recordError, recordSuccess]
   );
 
   const loadRequestIntoConsole = useCallback(
     async (id) => {
+      const seq = selectionSeqRef.current;
       setLoading(true);
       try {
         const result = await getSosStatusApi(id);
-        return recordSuccess(result, { setAsActive: activeRequest == null || activeRequest.id === result.data.id });
+        const shouldActivate =
+          activeRequestIdRef.current == null || activeRequestIdRef.current === result.data.id;
+        if (selectionSeqRef.current !== seq) {
+          return result.data;
+        }
+        return recordSuccess(result, { setAsActive: shouldActivate });
       } catch (err) {
-        recordError(err, "GET", `/sos/${id}`);
+        if (selectionSeqRef.current === seq) recordError(err, "GET", `/sos/${id}`);
         throw err;
       } finally {
-        setLoading(false);
+        if (selectionSeqRef.current === seq) setLoading(false);
       }
     },
-    [activeRequest?.id, recordError, recordSuccess]
+    [recordError, recordSuccess]
   );
 
   const clearError = useCallback(() => setError(""), []);
+  const clearAlternativesError = useCallback(() => setAlternativesError(""), []);
 
   return {
     activeRequest,
     activeAlternatives,
+    alternativesLoading,
+    alternativesError,
     sessionRequests,
     loading,
     submitting,
@@ -281,6 +347,7 @@ export function useSos() {
     autoPolling,
     setAutoPolling,
     clearError,
+    clearAlternativesError,
     createSos,
     refreshRequest,
     loadRequestIntoConsole,

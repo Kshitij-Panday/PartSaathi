@@ -1,10 +1,13 @@
 package sos.repository.jpa;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.InventoryItem;
@@ -71,6 +74,63 @@ public class JpaInventoryRepository implements InventoryRepository {
   }
 
   @Override
+  public List<InventoryItem> saveAll(List<InventoryItem> items) {
+    if (items == null || items.isEmpty()) {
+      return List.of();
+    }
+    List<InventoryItemEntity> entities = new java.util.ArrayList<>(items.size());
+    Map<Integer, SellerEntity> sellerCache = new java.util.HashMap<>();
+    List<Integer> existingIds = items.stream().map(InventoryItem::id).filter(java.util.Objects::nonNull).toList();
+    Map<Integer, InventoryItemEntity> existingById =
+        existingIds.isEmpty()
+            ? Map.of()
+            : inventoryRepository.findAllById(existingIds).stream()
+                .collect(Collectors.toMap(InventoryItemEntity::getId, Function.identity()));
+
+    for (InventoryItem item : items) {
+      if (item.id() == null) {
+        SellerEntity seller =
+            sellerCache.computeIfAbsent(
+                item.sellerId(),
+                sid ->
+                    sellerRepository
+                        .findById(sid)
+                        .orElseThrow(() -> new NoSuchElementException("Seller not found")));
+        entities.add(
+            new InventoryItemEntity(
+                seller,
+                item.partNumber(),
+                item.normalizedPartNumber(),
+                item.manufacturer(),
+                item.description(),
+                item.category().name(),
+                item.quantity(),
+                item.price(),
+                item.specifications(),
+                item.active(),
+                item.updatedAt() != null ? item.updatedAt() : Instant.now()));
+      } else {
+        InventoryItemEntity entity = existingById.get(item.id());
+        if (entity == null) {
+          throw new NoSuchElementException("Inventory item not found");
+        }
+        entity.setPartNumber(item.partNumber());
+        entity.setNormalizedPartNumber(item.normalizedPartNumber());
+        entity.setManufacturer(item.manufacturer());
+        entity.setDescription(item.description());
+        entity.setCategory(item.category().name());
+        entity.setQuantity(item.quantity());
+        entity.setPrice(item.price());
+        entity.setSpecifications(item.specifications());
+        entity.setActive(item.active());
+        entity.setUpdatedAt(item.updatedAt() != null ? item.updatedAt() : Instant.now());
+        entities.add(entity);
+      }
+    }
+    return inventoryRepository.saveAll(entities).stream().map(this::toDomain).toList();
+  }
+
+  @Override
   public Optional<InventoryItem> findById(int id) {
     return inventoryRepository.findWithSellerById(id).map(this::toDomain);
   }
@@ -81,6 +141,19 @@ public class JpaInventoryRepository implements InventoryRepository {
     return inventoryRepository
         .findWithSellerBySellerIdAndNormalizedPartNumber(sellerId, normalizedPartNumber)
         .map(this::toDomain);
+  }
+
+  @Override
+  public List<InventoryItem> findBySellerIdAndNormalizedPartNumbers(
+      int sellerId, Collection<String> normalizedPartNumbers) {
+    if (normalizedPartNumbers == null || normalizedPartNumbers.isEmpty()) {
+      return List.of();
+    }
+    return inventoryRepository
+        .findBySellerIdAndNormalizedPartNumberIn(sellerId, normalizedPartNumbers)
+        .stream()
+        .map(this::toDomain)
+        .toList();
   }
 
   @Override

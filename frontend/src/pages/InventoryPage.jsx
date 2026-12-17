@@ -5,6 +5,8 @@ import ErrorMessage from "../components/common/ErrorMessage.jsx";
 import { AlertIcon, RefreshIcon } from "../components/common/Icons.jsx";
 import LoadingSpinner from "../components/common/LoadingSpinner.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
+import BulkImportSection from "../components/inventory/BulkImportSection.jsx";
+import ImportHistoryPanel from "../components/inventory/ImportHistoryPanel.jsx";
 import InventoryCard from "../components/inventory/InventoryCard.jsx";
 import InventoryForm from "../components/inventory/InventoryForm.jsx";
 import InventoryTable from "../components/inventory/InventoryTable.jsx";
@@ -12,6 +14,8 @@ import { IS_JUDGE_MODE } from "../config/appMode.js";
 import {
   createInventoryItem,
   deactivateInventoryItem,
+  getInventoryImportBatch,
+  getInventoryImportHistory,
   getSellerInventory,
   updateInventoryItem,
 } from "../services/inventoryApi.js";
@@ -34,6 +38,11 @@ export default function InventoryPage({ onNavigate }) {
   const [feedback, setFeedback] = useState("");
   const [editingItem, setEditingItem] = useState(null);
   const [pendingDeactivate, setPendingDeactivate] = useState(null);
+  const [importBatches, setImportBatches] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [selectedHistoryBatch, setSelectedHistoryBatch] = useState(null);
+  const [loadingHistoryDetail, setLoadingHistoryDetail] = useState(false);
+  const [resumeBatchId, setResumeBatchId] = useState(null);
 
   const selectedSeller = SUPPLIERS.find((s) => s.id === sellerId) || SUPPLIERS[0];
 
@@ -55,14 +64,45 @@ export default function InventoryPage({ onNavigate }) {
     [sellerId, includeInactive]
   );
 
+  const loadImportHistory = useCallback(async (targetSellerId = sellerId) => {
+    setLoadingHistory(true);
+    try {
+      const res = await getInventoryImportHistory(targetSellerId);
+      setImportBatches(res.data || []);
+    } catch (err) {
+      setError((prev) => prev || err?.message || "Failed to load import history.");
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [sellerId]);
+
   useEffect(() => {
     loadInventory(sellerId, includeInactive);
   }, [sellerId, includeInactive, loadInventory]);
 
+  useEffect(() => {
+    loadImportHistory(sellerId);
+  }, [sellerId, loadImportHistory]);
+
   function handleSellerChange(nextId) {
     setSellerId(Number(nextId));
     setEditingItem(null);
+    setSelectedHistoryBatch(null);
+    setResumeBatchId(null);
     setFeedback("");
+  }
+
+  async function handleInspectHistoryBatch(batchId) {
+    setLoadingHistoryDetail(true);
+    setError("");
+    try {
+      const res = await getInventoryImportBatch(batchId, sellerId);
+      setSelectedHistoryBatch(res.data);
+    } catch (err) {
+      setError(err?.message || "Failed to load import batch details.");
+    } finally {
+      setLoadingHistoryDetail(false);
+    }
   }
 
   async function handleFormSubmit(formPayload) {
@@ -213,6 +253,20 @@ export default function InventoryPage({ onNavigate }) {
         </div>
       )}
 
+      <BulkImportSection
+        sellerId={sellerId}
+        sellerLabel={selectedSeller.label}
+        resumeBatchId={resumeBatchId}
+        onClearResumeBatch={() => setResumeBatchId(null)}
+        onHistoryChanged={() => loadImportHistory(sellerId)}
+        onImportCompleted={async () => {
+          await Promise.all([
+            loadInventory(sellerId, includeInactive),
+            loadImportHistory(sellerId),
+          ]);
+        }}
+      />
+
       <InventoryForm
         sellerId={sellerId}
         sellerLabel={selectedSeller.label}
@@ -251,6 +305,18 @@ export default function InventoryPage({ onNavigate }) {
           />
         )}
       </section>
+
+      <ImportHistoryPanel
+        sellerId={sellerId}
+        batches={importBatches}
+        loading={loadingHistory}
+        selectedBatch={selectedHistoryBatch}
+        loadingDetail={loadingHistoryDetail}
+        onRefresh={() => loadImportHistory(sellerId)}
+        onInspectBatch={handleInspectHistoryBatch}
+        onResumePendingBatch={(batchId) => setResumeBatchId(batchId)}
+        onCloseDetail={() => setSelectedHistoryBatch(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingDeactivate)}

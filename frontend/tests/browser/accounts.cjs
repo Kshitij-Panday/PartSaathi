@@ -1,0 +1,90 @@
+// Run against an isolated, seeded test database. Creates disposable accounts and one SOS.
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const origin = process.env.DEMO_ORIGIN || "http://127.0.0.1:5183";
+const suffix = randomUUID().slice(0, 8);
+const password = randomUUID();
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  const errors = [];
+  async function account(role) {
+    const p = await browser.newPage();
+    p.setDefaultTimeout(6000);
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("response", r => {
+      if (r.status() >= 400 && !r.url().endsWith("/auth/me")) console.error(r.status(), r.url());
+    });
+    await p.goto(origin);
+    await button(p, "Create account").click();
+    await p.locator("select[name=role]").selectOption(role);
+    if (role === "technician") await p.locator("[name=invitation]").fill(process.env.TECHNICIAN_INVITE);
+    await p.locator("[name=username]").fill(role + suffix);
+    await p.locator("[name=password]").fill(password);
+    await button(p, "Register").click();
+    await button(p, "Sign out").waitFor();
+    console.log(role, "registered");
+    return p;
+  }
+  try {
+    const supplier = await account("supplier");
+    await supplier.locator("#inv-part-number").waitFor();
+    assert.equal(await supplier.locator("#demo-seller-select").count(), 0);
+    await supplier.goto(origin + "/#new-sos");
+    await supplier.reload();
+    await supplier.locator("#inv-part-number").waitFor();
+    const tech = await account("technician");
+    const buyer = await account("buyer");
+    await buyer.goto(origin + "/#new-sos");
+    await buyer.locator("#sos-part-input").fill("6205-2RS");
+    const created = buyer.waitForResponse(r => r.url().endsWith("/sos") && r.request().method() === "POST");
+    await buyer.locator('button[type="submit"]').click();
+    const { id } = await (await created).json();
+    await buyer.getByLabel("Technician username").fill("technician" + suffix);
+    await button(buyer, "Assign").click();
+    await buyer.getByText("Assigned to @technician" + suffix, { exact: false }).waitFor();
+    assert.equal(await button(buyer, "Approve Alternative").count(), 0);
+    await tech.locator("#sos-alt-lookup-id").fill(String(id));
+    await button(tech, "Load SOS Alternatives").click();
+    const decided = tech.waitForResponse(r => r.url().endsWith("/decision") && r.request().method() === "POST");
+    await button(tech, "Approve Alternative").first().click();
+    assert.equal((await decided).status(), 200);
+    await button(buyer, "Remove").click();
+    await buyer.getByText("No technician assigned", { exact: false }).waitFor();
+    await button(buyer, "Sign out").click();
+    await buyer.locator("[name=username]").fill("buyer" + suffix);
+    await buyer.locator("[name=password]").fill(password);
+    await button(buyer, "Sign in").click();
+    await button(buyer, "Sign out").waitFor();
+    console.log("SOS", id, "assigned, approved, revoked and re-login verified");
+    const part = "PUMP-" + suffix.toUpperCase();
+    await supplier.locator("#inv-part-number").fill(part);
+    await supplier.locator("#inv-quantity").fill("3");
+    const stocked = supplier.waitForResponse(r => r.url().endsWith("/inventory") && r.request().method() === "POST");
+    await supplier.locator('button[type="submit"]').click();
+    const item = await (await stocked).json();
+    assert.equal(item.quantity, 3);
+    await buyer.goto(origin + "/#new-sos");
+    await buyer.locator("#sos-part-input").fill(part);
+    const order = buyer.waitForResponse(r => r.url().endsWith("/sos") && r.request().method() === "POST");
+    await buyer.locator('button[type="submit"]').click();
+    const request = await (await order).json();
+    await supplier.goto(origin + "/#seller-console");
+    await supplier.locator("#seller-console-request-id").fill(String(request.id));
+    await button(supplier, "Load Request").click();
+    await button(supplier, "Send Yes Quote").click();
+    await button(buyer, "Accept Offer").click({ timeout: 10000 });
+    const accepted = buyer.waitForResponse(r => r.url().includes("/accept/") && r.request().method() === "POST");
+    await button(buyer.getByRole("dialog"), "Accept Offer").click();
+    assert.equal((await (await accepted).json()).accepted, item.sellerId);
+    const refreshed = supplier.waitForResponse(r => r.url().includes("/inventory/seller/") && r.request().method() === "GET");
+    await supplier.goto(origin + "/#inventory");
+    assert.equal((await (await refreshed).json()).find(i => i.id === item.id).quantity, 2);
+    console.log("Stock, quote, acceptance and reservation verified");
+    assert.deepEqual(errors, []);
+  } finally {
+    if (errors.length) console.error(errors);
+    await browser.close();
+  }
+})().catch(e => { console.error(e); process.exitCode = 1; });

@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
-import { AlertIcon, RefreshIcon } from "../components/common/Icons.jsx";
+import { RefreshIcon } from "../components/common/Icons.jsx";
 import LoadingSpinner from "../components/common/LoadingSpinner.jsx";
-import StatusBadge from "../components/common/StatusBadge.jsx";
 import InventoryCard from "../components/inventory/InventoryCard.jsx";
 import InventoryForm from "../components/inventory/InventoryForm.jsx";
 import InventoryTable from "../components/inventory/InventoryTable.jsx";
@@ -16,13 +15,7 @@ import {
   updateInventoryItem,
 } from "../services/inventoryApi.js";
 
-const SUPPLIERS = [
-  { id: 1, label: "Factory A (Supplier #1 · factory · 2 km)" },
-  { id: 2, label: "Dealer B (Supplier #2 · dealer · 4 km)" },
-  { id: 3, label: "Factory C (Supplier #3 · factory · 1 km)" },
-  { id: 4, label: "Repair D (Supplier #4 · repair · 3 km)" },
-  { id: 5, label: "Factory E (Supplier #5 · factory · 6 km)" },
-];
+import { useAccount } from "../auth/Account.jsx";
 
 function SupplierInventoryWorkspace({
   sellerId,
@@ -229,57 +222,17 @@ function SupplierInventoryWorkspace({
 }
 
 export default function InventoryPage({ onNavigate }) {
-  const [sellerId, setSellerId] = useState(1);
+  const { sellerId, username } = useAccount();
   const [includeInactive, setIncludeInactive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const selectedSeller = SUPPLIERS.find((s) => s.id === sellerId) || SUPPLIERS[0];
-
-  function handleSellerChange(nextId) {
-    setSellerId(Number(nextId));
-    setLoading(true);
-  }
-
+  const label = username + " · Supplier #" + sellerId;
   return (
     <div className="stack">
-      {!IS_JUDGE_MODE && (
-        <div className="alert alert-warning">
-          <div className="row" style={{ gap: "10px" }}>
-            <AlertIcon size={18} />
-            <div>
-              <div className="row" style={{ gap: "8px", marginBottom: "2px" }}>
-                <strong>SUPPLIER INVENTORY WORKSPACE</strong>
-                <StatusBadge variant="demo">Demo / Development Only</StatusBadge>
-              </div>
-              <span>
-                Supplier authentication is not implemented. Select a supplier below to manage persistent PostgreSQL inventory records.
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
       <section className="card row-between">
-        <div className="row" style={{ gap: "12px", flex: 1 }}>
-          <div className="field" style={{ minWidth: "280px", flex: 1, maxWidth: "420px" }}>
-            <label className="field-label" htmlFor="demo-seller-select">
-              Select Supplier
-            </label>
-            <select
-              id="demo-seller-select"
-              className="select"
-              value={sellerId}
-              onChange={(e) => handleSellerChange(e.target.value)}
-            >
-              {SUPPLIERS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        <div className="row">
+          <strong>{label}</strong>
           <label
             className="row"
             style={{ gap: "6px", fontSize: "13px", marginTop: "22px", cursor: "pointer" }}
@@ -313,11 +266,10 @@ export default function InventoryPage({ onNavigate }) {
         </div>
       </section>
 
-      {/* A supplier change drops drafts, confirmations and in-flight results together. */}
       <SupplierInventoryWorkspace
         key={sellerId}
         sellerId={sellerId}
-        sellerLabel={selectedSeller.label}
+        sellerLabel={username}
         includeInactive={includeInactive}
         refreshTick={refreshTick}
         onLoadingChange={setLoading}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Button from "../components/common/Button.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import EmptyState from "../components/common/EmptyState.jsx";
@@ -10,7 +10,7 @@ import AlternativeComparison from "../components/inventory/AlternativeComparison
 import OfferList from "../components/sos/OfferList.jsx";
 import RequestTimeline from "../components/sos/RequestTimeline.jsx";
 import SosRequestCard from "../components/sos/SosRequestCard.jsx";
-import { submitTechnicianDecision } from "../services/inventoryApi.js";
+import { Assignment } from "../auth/Account.jsx";
 import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../utils/routeLabel.js";
 
 export default function ActiveRequest({
@@ -34,25 +34,10 @@ export default function ActiveRequest({
 }) {
   const [lookupId, setLookupId] = useState("");
   const [pendingAcceptOffer, setPendingAcceptOffer] = useState(null);
-  const [decisionSubmitting, setDecisionSubmitting] = useState(false);
-  const [decisionFeedback, setDecisionFeedback] = useState("");
-  const [decisionError, setDecisionError] = useState("");
-
-  const mountedRequestIdRef = useRef(activeRequest?.id ?? null);
-
-  useEffect(() => {
-    mountedRequestIdRef.current = activeRequest?.id ?? null;
-    return () => {
-      mountedRequestIdRef.current = null;
-    };
-  }, [activeRequest?.id]);
-
   async function handleLookup(event) {
     event.preventDefault();
     if (!lookupId) return;
     if (onClearError) onClearError();
-    setDecisionFeedback("");
-    setDecisionError("");
     try {
       await onRefresh(Number(lookupId));
       setLookupId("");
@@ -68,36 +53,6 @@ export default function ActiveRequest({
       setPendingAcceptOffer(null);
     } catch {
       // Error surfaced via ErrorMessage.
-    }
-  }
-
-  async function handleDecideAlternative(matchId, decision, notes) {
-    if (!activeRequest) return;
-    const targetId = activeRequest.id;
-    setDecisionSubmitting(true);
-    setDecisionError("");
-    setDecisionFeedback("");
-    try {
-      const res = await submitTechnicianDecision(targetId, matchId, {
-        decision,
-        notes,
-      });
-      if (mountedRequestIdRef.current !== targetId) return;
-      const label =
-        res.data.technicianDecision === "APPROVE"
-          ? "Technician-Approved Potential Alternative"
-          : "Technician Rejected";
-      setDecisionFeedback(
-        `${label} recorded for ${res.data.matchedPartNumber} (${res.data.sellerName}).`
-      );
-      await onRefresh(targetId, { silent: true });
-    } catch (err) {
-      if (mountedRequestIdRef.current !== targetId) return;
-      setDecisionError(err?.message || "Failed to record technician decision.");
-    } finally {
-      if (mountedRequestIdRef.current === targetId) {
-        setDecisionSubmitting(false);
-      }
     }
   }
 
@@ -214,7 +169,6 @@ export default function ActiveRequest({
             alternatives={sosAlternatives}
             submitting={submitting}
             onRequestAccept={(offer) => setPendingAcceptOffer(offer)}
-            onOpenSellerConsole={() => onNavigate("seller-console")}
           />
 
           {alternativesError && (
@@ -235,19 +189,12 @@ export default function ActiveRequest({
               </Button>
             </div>
           )}
-          <ErrorMessage message={decisionError} onDismiss={() => setDecisionError("")} />
-          {decisionFeedback && (
-            <div className="alert alert-success" role="status">
-              <span>{decisionFeedback}</span>
-            </div>
-          )}
+          {!isClosed && sosAlternatives?.matches.some(m => m.approvalRequired) && <Assignment key={activeRequest.id} id={activeRequest.id} />}
           {sosAlternatives && sosAlternatives.matches.length > 0 && (
             <AlternativeComparison
               requestedPart={sosAlternatives.requestedPart}
               sosMatches={sosAlternatives.matches}
               sosClosed={isClosed}
-              submitting={decisionSubmitting}
-              onDecideMatch={handleDecideAlternative}
             />
           )}
         </>

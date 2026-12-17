@@ -22,6 +22,7 @@ public class WebConfig implements WebMvcConfigurer {
     registry
         .addMapping("/**")
         .allowedOrigins(frontendUrl)
+        .allowCredentials(true)
         .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
   }
 }

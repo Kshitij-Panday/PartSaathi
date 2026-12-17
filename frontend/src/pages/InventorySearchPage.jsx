@@ -13,11 +13,14 @@ import {
   submitTechnicianDecision,
 } from "../services/inventoryApi.js";
 
+import { useAccount } from "../auth/Account.jsx";
+
 export default function InventorySearchPage({
   activeRequest,
   onRefreshSos,
   onNavigate,
 }) {
+  const { role } = useAccount();
   const [searchedPart, setSearchedPart] = useState("");
   const [exactResults, setExactResults] = useState([]);
   const [altResponse, setAltResponse] = useState(null);
@@ -129,7 +132,7 @@ export default function InventorySearchPage({
         hasSearched={hasSearched}
         loading={loadingSearch}
         onSearch={handlePartSearch}
-        onRaiseSosForPart={(part) => onNavigate("new-sos", { prefillPart: part })}
+        onRaiseSosForPart={role === "buyer" ? (part) => onNavigate("new-sos", { prefillPart: part }) : undefined}
       />
 
       {hasSearched && altResponse && (
@@ -139,7 +142,7 @@ export default function InventorySearchPage({
         />
       )}
 
-      <section className="card stack">
+      {role === "technician" && <section className="card stack">
         <div className="row-between">
           <div>
             <h2 className="card-title">SOS Alternative Review &amp; Technician Decision</h2>
@@ -208,7 +211,7 @@ export default function InventorySearchPage({
             </span>
           </div>
         )}
-      </section>
+      </section>}
 
       {sosAlts && sosAlts.matches.length > 0 && (
         <AlternativeComparison

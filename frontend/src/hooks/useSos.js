@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../services/apiClient.js";
+import { ApiError, sessionKey } from "../services/apiClient.js";
 import { getSosAlternatives as getSosAlternativesApi } from "../services/inventoryApi.js";
 import {
   acceptOffer as acceptOfferApi,
@@ -8,15 +8,14 @@ import {
   submitSellerReply as submitSellerReplyApi,
 } from "../services/sosApi.js";
 
-const SESSION_KEY = "partsaathi_active_sos_id";
 const POLL_INTERVAL_MS = 3000;
 
 function saveSessionRequestId(id) {
   try {
     if (id != null) {
-      sessionStorage.setItem(SESSION_KEY, String(id));
+      sessionStorage.setItem(sessionKey(), String(id));
     } else {
-      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(sessionKey());
     }
   } catch {
     // Ignore storage unavailability in restricted browser contexts.
@@ -25,7 +24,7 @@ function saveSessionRequestId(id) {
 
 function readSessionRequestId() {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    const raw = sessionStorage.getItem(sessionKey());
     const parsed = raw ? Number(raw) : null;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
   } catch {

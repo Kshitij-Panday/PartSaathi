@@ -1,0 +1,19 @@
+.account-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at top left, #23456a, var(--navy-950) 72%);
+  color: white;
+  padding: 24px 14px;
+}
+.account-form.card {
+  width: min(100%, 410px);
+  padding: clamp(20px, 5vw, 36px);
+  color: var(--text-primary);
+  gap: 16px;
+  box-shadow: 0 24px 68px #0003;
+}
+.account-form h1 { font-size: 26px; margin: 0; }
+.account-brand { color: #155caa; letter-spacing: .04em; }
+.account-form label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.account-form .input, .account-form .select { width: 100%; font-weight: 400; }

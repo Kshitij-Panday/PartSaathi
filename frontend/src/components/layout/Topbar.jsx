@@ -4,6 +4,8 @@ import Button from "../common/Button.jsx";
 import { MenuIcon, SosBoltIcon } from "../common/Icons.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 
+import { useAccount } from "../../auth/Account.jsx";
+
 export default function Topbar({
   title,
   subtitle,
@@ -12,6 +14,7 @@ export default function Topbar({
   onNavigate,
   currentPage,
 }) {
+  const { role } = useAccount();
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -36,7 +39,7 @@ export default function Topbar({
           </span>
         )}
 
-        {activeRequest && (
+        {role === "buyer" && activeRequest && (
           <button
             type="button"
             onClick={() => onNavigate("active")}
@@ -49,7 +52,7 @@ export default function Topbar({
           </button>
         )}
 
-        {currentPage !== "new-sos" && (
+        {role === "buyer" && currentPage !== "new-sos" && (
           <Button variant="sos" size="sm" onClick={() => onNavigate("new-sos")}>
             <SosBoltIcon size={15} />
             Raise SOS

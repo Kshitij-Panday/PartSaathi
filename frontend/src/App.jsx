@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import AppLayout from "./components/layout/AppLayout.jsx";
-import { IS_JUDGE_MODE } from "./config/appMode.js";
+import AccountGate, { useAccount } from "./auth/Account.jsx";
 import { useSos } from "./hooks/useSos.js";
 import ActiveRequest from "./pages/ActiveRequest.jsx";
-import ApiTesting from "./pages/ApiTesting.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import InventoryPage from "./pages/InventoryPage.jsx";
 import InventorySearchPage from "./pages/InventorySearchPage.jsx";
@@ -37,22 +36,16 @@ const BASE_PAGE_META = {
   },
 };
 
-const PAGE_META = IS_JUDGE_MODE
-  ? BASE_PAGE_META
-  : {
-      ...BASE_PAGE_META,
-      "api-testing": {
-        title: "API Testing",
-        subtitle: "Inspect live Spring Boot endpoints, HTTP status codes, and JSON payloads",
-      },
-    };
-
-function readPageFromHash() {
-  const hash = window.location.hash.replace(/^#/, "");
-  return PAGE_META[hash] ? hash : "dashboard";
+export default function App() {
+  return <AccountGate><Workspace /></AccountGate>;
 }
 
-export default function App() {
+function Workspace() {
+  const { pages } = useAccount();
+  function readPageFromHash() {
+    const page = window.location.hash.slice(1);
+    return pages.includes(page) ? page : pages[0];
+  }
   const [currentPage, setCurrentPage] = useState(readPageFromHash);
   const [createdNotice, setCreatedNotice] = useState(null);
   const [newSosPrefill, setNewSosPrefill] = useState(null);
@@ -72,7 +65,7 @@ export default function App() {
   }, []);
 
   function navigate(page, options) {
-    if (!PAGE_META[page]) return;
+    if (!pages.includes(page)) return;
     sos.clearError();
     const trimmedPrefill =
       page === "new-sos" && typeof options?.prefillPart === "string"
@@ -100,7 +93,7 @@ export default function App() {
     }
   }
 
-  const meta = PAGE_META[currentPage] || PAGE_META.dashboard;
+  const meta = BASE_PAGE_META[currentPage];
 
   return (
     <AppLayout
@@ -179,21 +172,6 @@ export default function App() {
         />
       )}
 
-      {!IS_JUDGE_MODE && currentPage === "api-testing" && (
-        <ApiTesting
-          activeRequest={sos.activeRequest}
-          apiConnected={sos.apiConnected}
-          lastOperation={sos.lastOperation}
-          submitting={sos.submitting}
-          loading={sos.loading}
-          error={sos.error}
-          onClearError={sos.clearError}
-          onCreateSos={sos.createSos}
-          onGetStatus={sos.refreshRequest}
-          onSubmitReply={sos.submitReply}
-          onAcceptOffer={sos.acceptOffer}
-        />
-      )}
     </AppLayout>
   );
 }

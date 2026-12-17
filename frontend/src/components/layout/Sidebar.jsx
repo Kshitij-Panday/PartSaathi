@@ -1,4 +1,4 @@
-import { IS_JUDGE_MODE } from "../../config/appMode.js";
+import { useAccount } from "../../auth/Account.jsx";
 import {
   ActivityIcon,
   BrandIcon,
@@ -8,7 +8,6 @@ import {
   SearchIcon,
   SosBoltIcon,
   StoreIcon,
-  TerminalIcon,
 } from "../common/Icons.jsx";
 
 const BASE_NAV_ITEMS = [
@@ -20,10 +19,6 @@ const BASE_NAV_ITEMS = [
   { id: "seller-console", label: "Supplier Response Workspace", icon: StoreIcon },
 ];
 
-const NAV_ITEMS = IS_JUDGE_MODE
-  ? BASE_NAV_ITEMS
-  : [...BASE_NAV_ITEMS, { id: "api-testing", label: "API Testing", icon: TerminalIcon }];
-
 export default function Sidebar({
   currentPage,
   onNavigate,
@@ -32,6 +27,7 @@ export default function Sidebar({
   mobileOpen,
   onCloseMobile,
 }) {
+  const { username, role, pages, logout, error } = useAccount();
   const connLabel =
     apiConnected === true
       ? "API Verified"
@@ -70,7 +66,7 @@ export default function Sidebar({
 
         <nav className="sidebar-nav">
           <div className="nav-section-label">Operations</div>
-          {NAV_ITEMS.map((item) => {
+          {BASE_NAV_ITEMS.filter(item => pages.includes(item.id)).map((item) => {
             const IconComp = item.icon;
             const isActive = currentPage === item.id;
             return (
@@ -94,25 +90,10 @@ export default function Sidebar({
         </nav>
 
         <div className="sidebar-footer">
-          {IS_JUDGE_MODE ? (
-            <div className="sidebar-meta-row" style={{ fontSize: "11px" }}>
-              <span>Evaluation Environment</span>
-              <span>Sample Data</span>
-            </div>
-          ) : (
-            <>
-              <div className="sidebar-meta-row">
-                <span>
-                  <span className={`conn-dot ${connClass}`} />
-                  {connLabel}
-                </span>
-              </div>
-              <div className="sidebar-meta-row" style={{ fontSize: "11px" }}>
-                <span>Storage</span>
-                <span>PostgreSQL / JPA</span>
-              </div>
-            </>
-          )}
+          <div className="sidebar-meta-row"><span className={`conn-dot ${connClass}`} />{connLabel}</div>
+          <div className="sidebar-meta-row" style={{ overflowWrap: "anywhere" }}>@{username} · {role}</div>
+          {error && <span role="alert">{error}</span>}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={logout}>Sign out</button>
         </div>
       </aside>
     </>

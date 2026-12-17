@@ -3,6 +3,10 @@ import { IS_JUDGE_MODE } from "../config/appMode.js";
 const DEFAULT_API_BASE = import.meta.env.VITE_APP_MODE === "judge" ? "" : "http://localhost:8080";
 export const API_BASE_URL = (import.meta.env.VITE_API || DEFAULT_API_BASE).replace(/\/+$/, "");
 
+let account;
+export function setAccount(username) { account = username; }
+export function sessionKey() { return "partsaathi_active_sos_id:" + account; }
+
 export class ApiError extends Error {
   constructor(message, { status = 0, payload = null, isNetworkError = false } = {}) {
     super(message);
@@ -17,7 +21,10 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
   const url = `${API_BASE_URL}${path}`;
   const options = {
     method,
+    credentials: "include",
     headers: {
+      "X-PartSaathi": "1",
+      ...(account ? { "X-Account": account } : {}),
       "Content-Type": "application/json",
     },
   };
@@ -26,6 +33,7 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     options.body = JSON.stringify(body);
   }
 
+  const requester = account;
   let response;
   try {
     response = await fetch(url, options);
@@ -36,6 +44,12 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     throw new ApiError(msg, { status: 0, isNetworkError: true });
   }
 
+  if (response.status === 401 && requester && requester === account) {
+    window.dispatchEvent(new Event("account-expired"));
+  }
+  if (response.status === 403 && account) {
+    throw new ApiError("This account does not have access to that operation.", { status: 403 });
+  }
   const rawText = await response.text();
   let parsed = null;
   if (rawText) {

@@ -1,9 +1,11 @@
 package sos.repository.memory;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.annotation.Profile;
@@ -77,6 +79,14 @@ public class InMemoryInventoryRepository implements InventoryRepository {
   }
 
   @Override
+  public synchronized List<InventoryItem> saveAll(List<InventoryItem> batch) {
+    if (batch == null || batch.isEmpty()) {
+      return List.of();
+    }
+    return batch.stream().map(this::save).toList();
+  }
+
+  @Override
   public Optional<InventoryItem> findById(int id) {
     return Optional.ofNullable(items.get(id));
   }
@@ -90,6 +100,18 @@ public class InMemoryInventoryRepository implements InventoryRepository {
                 i.sellerId() == sellerId
                     && i.normalizedPartNumber().equals(normalizedPartNumber))
         .findFirst();
+  }
+
+  @Override
+  public List<InventoryItem> findBySellerIdAndNormalizedPartNumbers(
+      int sellerId, Collection<String> normalizedPartNumbers) {
+    if (normalizedPartNumbers == null || normalizedPartNumbers.isEmpty()) {
+      return List.of();
+    }
+    Set<String> targets = Set.copyOf(normalizedPartNumbers);
+    return items.values().stream()
+        .filter(i -> i.sellerId() == sellerId && targets.contains(i.normalizedPartNumber()))
+        .toList();
   }
 
   @Override

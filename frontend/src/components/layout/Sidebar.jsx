@@ -9,6 +9,7 @@ import {
   SearchIcon,
   SosBoltIcon,
   StoreIcon,
+  TerminalIcon,
 } from "../common/Icons.jsx";
 
 const BASE_NAV_ITEMS = [
@@ -19,6 +20,7 @@ const BASE_NAV_ITEMS = [
   { id: "inbox", label: "Supplier inbox", icon: ActivityIcon },
   { id: "inventory", label: "Supplier Inventory Workspace", icon: PackageIcon },
   { id: "inventory-search", label: "Part & Alternative Search", icon: SearchIcon },
+  { id: "api-testing", label: "API Testing", icon: TerminalIcon },
   { id: "seller-console", label: "Supplier Response Workspace", icon: StoreIcon },
 ];
 

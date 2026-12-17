@@ -107,3 +107,9 @@ The final build passed all 17 Spring tests and Vite production compilation. A Ch
 The PostgreSQL wave trial used four exact suppliers and a seeded repair shop. The initial test expected three exact suppliers. The existing routing algorithm reserves one of those slots for repair. Comparing against the buyer's actual queue confirmed two exact matches plus repair initially, all four exact suppliers after 31 seconds on the open request, and no late delivery for a closed one. Fifteen buyer requests returned 12 and 3 distinct rows. Rival prices stayed private. Only synthetic local accounts were used, with no external messages.
 
 The earlier unauthenticated browser suites still belong to the Astra demo. The live lists use polling and do not provide push notifications. Repeat the account workflow with frontend/tests/browser/accounts.cjs as described in accounts.md.
+
+## PR #5 · Integration with main · 17 December 2026
+
+Merged main at df14792 into the feature branch based on 81a6949. Kept the CSV and Excel dependencies, upload limits, provider configuration, account sessions, OCR tools, authenticated FormData, and supplier-specific preview and import history. Protected all six inventory import endpoints and adapted the import test double to the matched-stock reservation contract. The separate WhatsApp W2 PR is outside this merge.
+
+In an isolated clone, 54 Spring tests, one additional PostgreSQL 16 rollback test and seven OCR JavaScript tests passed. The production Vite build passed with large OCR asset warnings. Chromium exercised authenticated CSV upload, preview, confirmation, persisted history, inventory, the OCR input, technician review, buyer history, supplier inbox, acceptance and stock changes. No live WhatsApp messages were sent. Physical label recognition was not evaluated.

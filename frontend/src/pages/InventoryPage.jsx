@@ -4,6 +4,8 @@ import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
 import { RefreshIcon } from "../components/common/Icons.jsx";
 import LoadingSpinner from "../components/common/LoadingSpinner.jsx";
+import BulkImportSection from "../components/inventory/BulkImportSection.jsx";
+import ImportHistoryPanel from "../components/inventory/ImportHistoryPanel.jsx";
 import InventoryCard from "../components/inventory/InventoryCard.jsx";
 import InventoryForm from "../components/inventory/InventoryForm.jsx";
 import InventoryTable from "../components/inventory/InventoryTable.jsx";
@@ -11,6 +13,8 @@ import { IS_JUDGE_MODE } from "../config/appMode.js";
 import {
   createInventoryItem,
   deactivateInventoryItem,
+  getInventoryImportBatch,
+  getInventoryImportHistory,
   getSellerInventory,
   updateInventoryItem,
 } from "../services/inventoryApi.js";
@@ -31,10 +35,27 @@ function SupplierInventoryWorkspace({
   const [feedback, setFeedback] = useState("");
   const [editingItem, setEditingItem] = useState(null);
   const [pendingDeactivate, setPendingDeactivate] = useState(null);
+  const [importBatches, setImportBatches] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [selectedHistoryBatch, setSelectedHistoryBatch] = useState(null);
+  const [loadingHistoryDetail, setLoadingHistoryDetail] = useState(false);
+  const [resumeBatchId, setResumeBatchId] = useState(null);
 
   const mountedRef = useRef(true);
   const readSeqRef = useRef(0);
   const includeInactiveRef = useRef(includeInactive);
+
+  const loadImportHistory = useCallback(async (targetSellerId = sellerId) => {
+    setLoadingHistory(true);
+    try {
+      const res = await getInventoryImportHistory(targetSellerId);
+      setImportBatches(res.data || []);
+    } catch (err) {
+      setError((prev) => prev || err?.message || "Failed to load import history.");
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [sellerId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -72,6 +93,23 @@ function SupplierInventoryWorkspace({
     includeInactiveRef.current = includeInactive;
     loadInventory();
   }, [loadInventory, includeInactive, refreshTick]);
+
+  useEffect(() => {
+    loadImportHistory(sellerId);
+  }, [sellerId, loadImportHistory]);
+
+  async function handleInspectHistoryBatch(batchId) {
+    setLoadingHistoryDetail(true);
+    setError("");
+    try {
+      const res = await getInventoryImportBatch(batchId, sellerId);
+      setSelectedHistoryBatch(res.data);
+    } catch (err) {
+      setError(err?.message || "Failed to load import batch details.");
+    } finally {
+      setLoadingHistoryDetail(false);
+    }
+  }
 
   async function handleFormSubmit(formPayload) {
     setSubmitting(true);
@@ -164,6 +202,20 @@ function SupplierInventoryWorkspace({
         </div>
       )}
 
+      <BulkImportSection
+        sellerId={sellerId}
+        sellerLabel={sellerLabel}
+        resumeBatchId={resumeBatchId}
+        onClearResumeBatch={() => setResumeBatchId(null)}
+        onHistoryChanged={() => loadImportHistory(sellerId)}
+        onImportCompleted={async () => {
+          await Promise.all([
+            loadInventory(),
+            loadImportHistory(sellerId),
+          ]);
+        }}
+      />
+
       <InventoryForm
         sellerId={sellerId}
         sellerLabel={sellerLabel}
@@ -202,6 +254,18 @@ function SupplierInventoryWorkspace({
           />
         )}
       </section>
+
+      <ImportHistoryPanel
+        sellerId={sellerId}
+        batches={importBatches}
+        loading={loadingHistory}
+        selectedBatch={selectedHistoryBatch}
+        loadingDetail={loadingHistoryDetail}
+        onRefresh={() => loadImportHistory(sellerId)}
+        onInspectBatch={handleInspectHistoryBatch}
+        onResumePendingBatch={(batchId) => setResumeBatchId(batchId)}
+        onCloseDetail={() => setSelectedHistoryBatch(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingDeactivate)}

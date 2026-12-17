@@ -1,4 +1,4 @@
-// Run against an isolated, seeded test database. Creates disposable accounts and one SOS.
+// Run against an isolated, seeded test database. Creates disposable accounts, an inventory batch and two SOS requests.
 const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -34,9 +34,26 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     await supplier.goto(origin + "/#new-sos");
     await supplier.reload();
     await supplier.locator("#inv-part-number").waitFor();
+    const csvName = "stock-" + suffix + ".csv";
+    const preview = supplier.waitForResponse(r => r.url().endsWith("/import/preview") && r.request().method() === "POST");
+    await supplier.locator("#bulk-import-file-input").setInputFiles({
+      name: csvName, mimeType: "text/csv", buffer: Buffer.from("Part Number,Quantity,Price\n6305-2RS,5,240\n"),
+    });
+    const batch = await (await preview).json();
+    assert.equal(batch.summary.validNewCount, 1);
+    const confirmation = supplier.waitForResponse(r => r.url().endsWith("/import/" + batch.batchId + "/confirm")
+      && r.request().method() === "POST");
+    await supplier.getByRole("button", { name: /Confirm & Commit Selected Rows/ }).click();
+    assert.equal((await (await confirmation).json()).insertedCount, 1);
+    await supplier.getByText(/1 inserted, 0 updated/).waitFor();
+    await supplier.reload();
+    await supplier.locator("table").getByText(csvName, {exact: true}).waitFor();
+    await supplier.locator("table").getByText("6305-2RS", {exact: true}).first().waitFor();
+    console.log("Authenticated CSV preview, commit, history and stock verified");
     const tech = await account("technician");
     const buyer = await account("buyer");
     await buyer.goto(origin + "/#new-sos");
+    await buyer.locator("#sos-label-image-input").waitFor({ state: "attached" });
     await buyer.locator("#sos-part-input").fill("6205-2RS");
     const created = buyer.waitForResponse(r => r.url().endsWith("/sos") && r.request().method() === "POST");
     await buyer.locator('button[type="submit"]').click();

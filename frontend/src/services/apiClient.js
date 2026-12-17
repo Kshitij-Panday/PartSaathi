@@ -19,18 +19,19 @@ export class ApiError extends Error {
 
 export async function apiRequest(path, { method = "GET", body } = {}) {
   const url = `${API_BASE_URL}${path}`;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const options = {
     method,
     credentials: "include",
     headers: {
       "X-PartSaathi": "1",
       ...(account ? { "X-Account": account } : {}),
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
     },
   };
 
   if (body !== undefined && body !== null) {
-    options.body = JSON.stringify(body);
+    options.body = isFormData ? body : JSON.stringify(body);
   }
 
   const requester = account;

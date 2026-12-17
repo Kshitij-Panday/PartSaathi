@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import AppLayout from "./components/layout/AppLayout.jsx";
 import AccountGate, { useAccount } from "./auth/Account.jsx";
+import LoadingSpinner from "./components/common/LoadingSpinner.jsx";
+import { IS_JUDGE_MODE } from "./config/appMode.js";
 import { useSos } from "./hooks/useSos.js";
 import ActiveRequest from "./pages/ActiveRequest.jsx";
+import ApiTesting from "./pages/ApiTesting.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import InventoryPage from "./pages/InventoryPage.jsx";
 import InventorySearchPage from "./pages/InventorySearchPage.jsx";
 import RequestFeed from "./auth/RequestFeed.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
+
+const OcrSpike = lazy(() => import("./pages/OcrSpike.jsx"));
 
 const BASE_PAGE_META = {
   inbox: {
@@ -42,6 +47,11 @@ const BASE_PAGE_META = {
   "seller-console": {
     title: "Supplier Response Workspace",
     subtitle: "Respond to active SOS requests with spare-part availability and quotes",
+  },
+  "api-testing": { title: "API Testing", subtitle: "Inspect authorized API requests and responses" },
+  "ocr-spike": {
+    title: "PaddleOCR Spike (Isolated)",
+    subtitle: "Feasibility test page — not connected to SOS workflow",
   },
 };
 
@@ -192,6 +202,33 @@ function Workspace() {
         />
       )}
 
+      {!IS_JUDGE_MODE && currentPage === "api-testing" && (
+        <ApiTesting
+          activeRequest={sos.activeRequest}
+          apiConnected={sos.apiConnected}
+          lastOperation={sos.lastOperation}
+          submitting={sos.submitting}
+          loading={sos.loading}
+          error={sos.error}
+          onClearError={sos.clearError}
+          onCreateSos={sos.createSos}
+          onGetStatus={sos.refreshRequest}
+          onSubmitReply={sos.submitReply}
+          onAcceptOffer={sos.acceptOffer}
+        />
+      )}
+
+      {currentPage === "ocr-spike" && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <LoadingSpinner label="Loading isolated PaddleOCR test page..." />
+            </div>
+          }
+        >
+          <OcrSpike />
+        </Suspense>
+      )}
     </AppLayout>
   );
 }

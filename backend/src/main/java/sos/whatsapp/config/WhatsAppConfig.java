@@ -7,11 +7,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Registers WhatsApp Cloud API properties and a bounded-timeout HTTP client.
+ * Registers WhatsApp Cloud API properties, scheduling, and a bounded-timeout HTTP client.
  */
 @Configuration
+@EnableScheduling
 @EnableConfigurationProperties(WhatsAppProperties.class)
 public class WhatsAppConfig {
 

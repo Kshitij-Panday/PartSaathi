@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -64,20 +65,28 @@ public class HttpWhatsAppClient implements WhatsAppClient {
           httpClient.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() >= 200 && response.statusCode() < 300) {
         String messageId = extractMessageId(response.body());
-        log.info("WhatsApp message accepted (status={}, messageId={}).", response.statusCode(), messageId);
+        log.info("WhatsApp template request returned HTTP {}.", response.statusCode());
         return WhatsAppSendResult.sent(messageId);
       }
       log.warn("WhatsApp Cloud API returned HTTP {}.", response.statusCode());
+      if (response.statusCode() >= 500 || response.statusCode() == 408) {
+        return WhatsAppSendResult.uncertain("http_" + response.statusCode(), "Unknown delivery outcome.");
+      }
       return WhatsAppSendResult.failed(
           "http_" + response.statusCode(),
           "Meta Cloud API rejected the request with HTTP " + response.statusCode() + ".");
+    } catch (HttpTimeoutException ex) {
+      log.warn("WhatsApp Cloud API request timed out; outcome uncertain.");
+      return WhatsAppSendResult.uncertain(
+          "timeout", "WhatsApp request timed out; delivery outcome is uncertain.");
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       log.warn("WhatsApp Cloud API request interrupted.");
-      return WhatsAppSendResult.failed("interrupted", "WhatsApp request was interrupted.");
+      return WhatsAppSendResult.uncertain(
+          "interrupted", "WhatsApp request was interrupted; delivery outcome is uncertain.");
     } catch (IOException ex) {
       log.warn("WhatsApp Cloud API request failed: {}", ex.getClass().getSimpleName());
-      return WhatsAppSendResult.failed("network_error", "Failed to reach Meta WhatsApp Cloud API.");
+      return WhatsAppSendResult.uncertain("network_error", "Failed to reach Meta WhatsApp Cloud API.");
     }
   }
 
@@ -89,7 +98,7 @@ public class HttpWhatsAppClient implements WhatsAppClient {
       JsonNode root = objectMapper.readTree(body);
       JsonNode messages = root.path("messages");
       if (messages.isArray() && !messages.isEmpty()) {
-        String id = messages.get(0).path("id").asText(null);
+        String id = messages.get(0).path("id").textValue();
         return id == null || id.isBlank() ? null : id;
       }
     } catch (JsonProcessingException ignored) {

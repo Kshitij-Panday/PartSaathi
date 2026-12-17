@@ -47,9 +47,12 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
                             m.decidedAt(),
                             m.stockReserved()))
             .toList();
+    String publicRef =
+        request.getPublicRef() != null ? request.getPublicRef() : SosRequest.generatePublicRef();
     SosRequest stored =
         new SosRequest(
             request.getId(),
+            publicRef,
             request.getPart(),
             request.getBuyerId(),
             request.getStartTimeMillis(),
@@ -62,5 +65,21 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
   @Override
   public Optional<SosRequest> findById(int id) {
     return Optional.ofNullable(requests.get(id));
+  }
+
+  @Override
+  public Optional<SosRequest> findByPublicRef(String publicRef) {
+    String normalized = SosRequest.normalizePublicRef(publicRef);
+    if (normalized == null) {
+      return Optional.empty();
+    }
+    return requests.values().stream()
+        .filter(r -> normalized.equals(r.getPublicRef()))
+        .findFirst();
+  }
+
+  @Override
+  public List<SosRequest> findAllOpen() {
+    return requests.values().stream().filter(r -> r.getAcceptedSellerId() == null).toList();
   }
 }

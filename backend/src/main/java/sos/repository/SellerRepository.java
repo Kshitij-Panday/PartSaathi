@@ -11,6 +11,8 @@ public interface SellerRepository {
 
   Optional<Seller> findById(int id);
 
+  Optional<Seller> findByWhatsappPhone(String whatsappPhone);
+
   List<Seller> findAll();
 
   Seller save(Seller seller);

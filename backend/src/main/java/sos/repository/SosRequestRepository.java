@@ -1,5 +1,6 @@
 package sos.repository;
 
+import java.util.List;
 import java.util.Optional;
 import sos.model.SosRequest;
 
@@ -11,4 +12,8 @@ public interface SosRequestRepository {
   SosRequest save(SosRequest request);
 
   Optional<SosRequest> findById(int id);
+
+  Optional<SosRequest> findByPublicRef(String publicRef);
+
+  List<SosRequest> findAllOpen();
 }

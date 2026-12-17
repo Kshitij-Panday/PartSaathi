@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -71,10 +72,15 @@ public class HttpWhatsAppClient implements WhatsAppClient {
       return WhatsAppSendResult.failed(
           "http_" + response.statusCode(),
           "Meta Cloud API rejected the request with HTTP " + response.statusCode() + ".");
+    } catch (HttpTimeoutException ex) {
+      log.warn("WhatsApp Cloud API request timed out; outcome uncertain.");
+      return WhatsAppSendResult.uncertain(
+          "timeout", "WhatsApp request timed out; delivery outcome is uncertain.");
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       log.warn("WhatsApp Cloud API request interrupted.");
-      return WhatsAppSendResult.failed("interrupted", "WhatsApp request was interrupted.");
+      return WhatsAppSendResult.uncertain(
+          "interrupted", "WhatsApp request was interrupted; delivery outcome is uncertain.");
     } catch (IOException ex) {
       log.warn("WhatsApp Cloud API request failed: {}", ex.getClass().getSimpleName());
       return WhatsAppSendResult.failed("network_error", "Failed to reach Meta WhatsApp Cloud API.");

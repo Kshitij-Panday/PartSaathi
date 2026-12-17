@@ -18,7 +18,10 @@ import java.util.List;
 @Entity
 @Table(
     name = "sellers",
-    uniqueConstraints = @UniqueConstraint(name = "uk_sellers_name", columnNames = "name"))
+    uniqueConstraints = {
+      @UniqueConstraint(name = "uk_sellers_name", columnNames = "name"),
+      @UniqueConstraint(name = "uk_sellers_whatsapp_phone", columnNames = "whatsapp_phone")
+    })
 public class SellerEntity {
 
   @Id
@@ -42,6 +45,9 @@ public class SellerEntity {
 
   @Column(nullable = false)
   private int taken;
+
+  @Column(name = "whatsapp_phone", length = 20)
+  private String whatsappPhone;
 
   @OneToMany(mappedBy = "seller", cascade = CascadeType.ALL, orphanRemoval = true)
   private List<InventoryItemEntity> inventoryItems = new ArrayList<>();
@@ -111,5 +117,13 @@ public class SellerEntity {
 
   public List<InventoryItemEntity> getInventoryItems() {
     return inventoryItems;
+  }
+
+  public String getWhatsappPhone() {
+    return whatsappPhone;
+  }
+
+  public void setWhatsappPhone(String whatsappPhone) {
+    this.whatsappPhone = whatsappPhone;
   }
 }

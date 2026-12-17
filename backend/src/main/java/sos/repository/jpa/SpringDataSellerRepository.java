@@ -18,4 +18,6 @@ interface SpringDataSellerRepository extends JpaRepository<SellerEntity, Integer
   List<SellerEntity> findAllByOrderByIdAsc();
 
   Optional<SellerEntity> findByName(String name);
+
+  Optional<SellerEntity> findByWhatsappPhone(String whatsappPhone);
 }

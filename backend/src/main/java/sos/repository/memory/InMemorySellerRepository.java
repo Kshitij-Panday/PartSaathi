@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import sos.model.Seller;
 import sos.repository.SellerRepository;
+import sos.whatsapp.service.PhoneNumberNormalizer;
 
 /**
  * Temporary in-memory SellerRepository seeded with the sample sellers.
@@ -32,12 +33,39 @@ public class InMemorySellerRepository implements SellerRepository {
   }
 
   @Override
+  public Optional<Seller> findByWhatsappPhone(String whatsappPhone) {
+    if (whatsappPhone == null || whatsappPhone.isBlank()) {
+      return Optional.empty();
+    }
+    String normalized;
+    try {
+      normalized = PhoneNumberNormalizer.normalize(whatsappPhone);
+    } catch (IllegalArgumentException ex) {
+      return Optional.empty();
+    }
+    return sellers.values().stream()
+        .filter(seller -> normalized.equals(seller.getWhatsappPhone()))
+        .findFirst();
+  }
+
+  @Override
   public List<Seller> findAll() {
     return List.copyOf(sellers.values());
   }
 
   @Override
   public Seller save(Seller seller) {
+    if (seller.getWhatsappPhone() != null) {
+      boolean conflict =
+          sellers.values().stream()
+              .anyMatch(
+                  existing ->
+                      existing.getId() != seller.getId()
+                          && seller.getWhatsappPhone().equals(existing.getWhatsappPhone()));
+      if (conflict) {
+        throw new IllegalStateException("WhatsApp phone number is already assigned to another seller.");
+      }
+    }
     sellers.put(seller.getId(), seller);
     return seller;
   }

@@ -31,6 +31,9 @@ public class SosRequestEntity {
   @JoinColumn(name = "buyer_id", nullable = false)
   private SellerEntity buyer;
 
+  @Column(name = "public_ref", length = 20, unique = true)
+  private String publicRef;
+
   @Column(nullable = false, length = 120)
   private String part;
 
@@ -52,11 +55,13 @@ public class SosRequestEntity {
 
   public SosRequestEntity(
       SellerEntity buyer,
+      String publicRef,
       String part,
       String status,
       SellerEntity acceptedSeller,
       Instant createdAt) {
     this.buyer = buyer;
+    this.publicRef = publicRef;
     this.part = part;
     this.status = status;
     this.acceptedSeller = acceptedSeller;
@@ -97,5 +102,13 @@ public class SosRequestEntity {
 
   public List<SosMatchEntity> getMatches() {
     return matches;
+  }
+
+  public String getPublicRef() {
+    return publicRef;
+  }
+
+  public void setPublicRef(String publicRef) {
+    this.publicRef = publicRef;
   }
 }

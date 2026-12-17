@@ -17,30 +17,35 @@ class InboundSellerReplyParserTest {
     ParsedSellerReply reply = parser.parse("  yes  ");
     assertEquals(InboundReplyDecision.YES, reply.decision());
     assertNull(reply.price());
-    assertNull(reply.sosId());
+    assertNull(reply.publicRef());
   }
 
   @Test
-  void parsesYesWithPrice() {
+  void parsesYesWithPriceAndPublicRef() {
     ParsedSellerReply simple = parser.parse("YES 450");
     assertEquals(InboundReplyDecision.YES, simple.decision());
     assertEquals(450.0, simple.price());
 
-    ParsedSellerReply withCurrencyAndSos = parser.parse("SOS 12 yes Rs 475.50");
-    assertEquals(InboundReplyDecision.YES, withCurrencyAndSos.decision());
-    assertEquals(475.50, withCurrencyAndSos.price());
-    assertEquals(12, withCurrencyAndSos.sosId());
+    ParsedSellerReply withRef = parser.parse("YES 500 #PS-K7M2");
+    assertEquals(InboundReplyDecision.YES, withRef.decision());
+    assertEquals(500.0, withRef.price());
+    assertEquals("PS-K7M2", withRef.publicRef());
+
+    ParsedSellerReply withCurrencyAndRef = parser.parse("#PS-A9B3 yes Rs 475.50");
+    assertEquals(InboundReplyDecision.YES, withCurrencyAndRef.decision());
+    assertEquals(475.50, withCurrencyAndRef.price());
+    assertEquals("PS-A9B3", withCurrencyAndRef.publicRef());
   }
 
   @Test
-  void parsesNoReply() {
+  void parsesNoReplyWithAndWithoutPublicRef() {
     ParsedSellerReply reply = parser.parse("no");
     assertEquals(InboundReplyDecision.NO, reply.decision());
     assertNull(reply.price());
 
-    ParsedSellerReply withSos = parser.parse("#5 NO");
-    assertEquals(InboundReplyDecision.NO, withSos.decision());
-    assertEquals(5, withSos.sosId());
+    ParsedSellerReply withRef = parser.parse("NO #PS-K7M2");
+    assertEquals(InboundReplyDecision.NO, withRef.decision());
+    assertEquals("PS-K7M2", withRef.publicRef());
   }
 
   @Test

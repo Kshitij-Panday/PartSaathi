@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sos.Agents;
@@ -19,6 +20,7 @@ import sos.repository.OfferRepository;
 import sos.repository.RequestSellerRepository;
 import sos.repository.SellerRepository;
 import sos.repository.SosRequestRepository;
+import sos.whatsapp.service.SosWaveUnlockedEvent;
 
 /**
  * Coordinates the end-to-end SOS request lifecycle and builds API status views.
@@ -36,6 +38,7 @@ public class SosService {
   private final OfferService offerService;
   private final CredibilityService credibilityService;
   private final Agents agents;
+  private final ApplicationEventPublisher eventPublisher;
 
   public SosService(
       SosRequestRepository sosRequestRepository,
@@ -45,7 +48,8 @@ public class SosService {
       MatchingService matchingService,
       OfferService offerService,
       CredibilityService credibilityService,
-      Agents agents) {
+      Agents agents,
+      ApplicationEventPublisher eventPublisher) {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
@@ -54,6 +58,7 @@ public class SosService {
     this.offerService = offerService;
     this.credibilityService = credibilityService;
     this.agents = agents;
+    this.eventPublisher = eventPublisher;
   }
 
   @Transactional
@@ -70,6 +75,14 @@ public class SosService {
     List<Match> queue = matchingService.findCandidates(part, buyerId);
     SosRequest saved =
         sosRequestRepository.save(new SosRequest(part, buyerId, System.currentTimeMillis(), queue));
+    List<Match> wave1Matches = matchingService.getPingedMatches(saved, saved.getStartTimeMillis());
+    if (!wave1Matches.isEmpty()) {
+      List<Integer> wave1SellerIds = wave1Matches.stream().map(Match::sellerId).toList();
+      requestSellerRepository.markUnlocked(saved.getId(), wave1SellerIds);
+      eventPublisher.publishEvent(
+          new SosWaveUnlockedEvent(
+              saved.getId(), saved.getPublicRef(), saved.getPart(), 1, wave1SellerIds));
+    }
     return buildResponse(saved);
   }
 

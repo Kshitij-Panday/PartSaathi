@@ -13,6 +13,7 @@ import sos.model.Seller;
 import sos.repository.SellerRepository;
 import sos.repository.jpa.entity.InventoryItemEntity;
 import sos.repository.jpa.entity.SellerEntity;
+import sos.whatsapp.service.PhoneNumberNormalizer;
 
 /**
  * PostgreSQL/JPA adapter for SellerRepository.
@@ -31,6 +32,20 @@ public class JpaSellerRepository implements SellerRepository {
   @Override
   public Optional<Seller> findById(int id) {
     return sellerRepository.findWithInventoryById(id).map(this::toDomain);
+  }
+
+  @Override
+  public Optional<Seller> findByWhatsappPhone(String whatsappPhone) {
+    if (whatsappPhone == null || whatsappPhone.isBlank()) {
+      return Optional.empty();
+    }
+    String normalized;
+    try {
+      normalized = PhoneNumberNormalizer.normalize(whatsappPhone);
+    } catch (IllegalArgumentException ex) {
+      return Optional.empty();
+    }
+    return sellerRepository.findByWhatsappPhone(normalized).map(this::toDomain);
   }
 
   @Override
@@ -69,6 +84,7 @@ public class JpaSellerRepository implements SellerRepository {
       entity.setAsked(seller.getAsked());
       entity.setTaken(seller.getTaken());
     }
+    entity.setWhatsappPhone(seller.getWhatsappPhone());
 
     SellerEntity saved = sellerRepository.save(entity);
     return toDomain(saved);
@@ -97,6 +113,7 @@ public class JpaSellerRepository implements SellerRepository {
         entity.getHelped(),
         entity.getAsked(),
         entity.getTaken(),
+        entity.getWhatsappPhone(),
         stock);
   }
 }

@@ -55,6 +55,22 @@ public class JpaSosRequestRepository implements SosRequestRepository {
     return sosRequestRepository.findWithDetailsById(id).map(this::toDomain);
   }
 
+  @Override
+  public Optional<SosRequest> findByPublicRef(String publicRef) {
+    String normalized = SosRequest.normalizePublicRef(publicRef);
+    if (normalized == null) {
+      return Optional.empty();
+    }
+    return sosRequestRepository.findWithDetailsByPublicRef(normalized).map(this::toDomain);
+  }
+
+  @Override
+  public List<SosRequest> findAllOpen() {
+    return sosRequestRepository.findByAcceptedSellerIsNullAndStatus(STATUS_OPEN).stream()
+        .map(this::toDomain)
+        .toList();
+  }
+
   private SosRequest createNew(SosRequest request) {
     SellerEntity buyer =
         sellerRepository
@@ -67,9 +83,14 @@ public class JpaSosRequestRepository implements SosRequestRepository {
                 .findById(request.getAcceptedSellerId())
                 .orElseThrow(() -> new NoSuchElementException("Seller not found"));
 
+    String publicRef =
+        request.getPublicRef() != null
+            ? request.getPublicRef()
+            : generateUniquePublicRef();
     SosRequestEntity entity =
         new SosRequestEntity(
             buyer,
+            publicRef,
             request.getPart(),
             acceptedSeller == null ? STATUS_OPEN : STATUS_ACCEPTED,
             acceptedSeller,
@@ -167,11 +188,22 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         entity.getAcceptedSeller() == null ? null : entity.getAcceptedSeller().getId();
     return new SosRequest(
         entity.getId(),
+        entity.getPublicRef(),
         entity.getPart(),
         entity.getBuyer().getId(),
         entity.getCreatedAt().toEpochMilli(),
         acceptedSellerId,
         queue);
+  }
+
+  private String generateUniquePublicRef() {
+    for (int i = 0; i < 10; i++) {
+      String candidate = SosRequest.generatePublicRef();
+      if (sosRequestRepository.findWithDetailsByPublicRef(candidate).isEmpty()) {
+        return candidate;
+      }
+    }
+    return SosRequest.generatePublicRef() + Integer.toHexString((int) (System.nanoTime() & 0xFFFF)).toUpperCase();
   }
 
   static Match toMatchDomain(SosMatchEntity m) {

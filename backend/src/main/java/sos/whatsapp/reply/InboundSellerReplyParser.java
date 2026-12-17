@@ -6,12 +6,16 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
- * Parses seller WhatsApp text replies such as "YES", "YES 450", or "NO"
- * (optionally prefixed with an SOS reference like "SOS 12 YES 450" or "#12 YES 450").
+ * Parses seller WhatsApp text replies such as:
+ * - "YES 500 #PS-K7M2"
+ * - "NO #PS-K7M2"
+ * - "YES 450" / "NO" (when replying directly to a notification via context.id)
  */
 @Component
 public class InboundSellerReplyParser {
 
+  private static final Pattern PUBLIC_REF_PATTERN =
+      Pattern.compile("(?:^|\\s)#?(PS-[A-Z0-9]{4,10})(?=\\s|$)");
   private static final Pattern SOS_PREFIX =
       Pattern.compile("^(?:SOS\\s*#?\\s*|#)(\\d+)\\s+(.+)$");
   private static final Pattern YES_ONLY = Pattern.compile("^YES$");
@@ -25,23 +29,37 @@ public class InboundSellerReplyParser {
     }
 
     String normalized = rawText.strip().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    String publicRef = null;
     Integer sosId = null;
 
-    Matcher sosMatcher = SOS_PREFIX.matcher(normalized);
-    if (sosMatcher.matches()) {
-      try {
-        int parsedId = Integer.parseInt(sosMatcher.group(1));
-        if (parsedId > 0) {
-          sosId = parsedId;
+    Matcher refMatcher = PUBLIC_REF_PATTERN.matcher(normalized);
+    if (refMatcher.find()) {
+      publicRef = refMatcher.group(1);
+      normalized =
+          (normalized.substring(0, refMatcher.start())
+                  + " "
+                  + normalized.substring(refMatcher.end()))
+              .strip()
+              .replaceAll("\\s+", " ");
+    }
+
+    if (publicRef == null) {
+      Matcher sosMatcher = SOS_PREFIX.matcher(normalized);
+      if (sosMatcher.matches()) {
+        try {
+          int parsedId = Integer.parseInt(sosMatcher.group(1));
+          if (parsedId > 0) {
+            sosId = parsedId;
+          }
+        } catch (NumberFormatException ex) {
+          return ParsedSellerReply.unrecognized("Invalid SOS identifier.");
         }
-      } catch (NumberFormatException ex) {
-        return ParsedSellerReply.unrecognized("Invalid SOS identifier.");
+        normalized = sosMatcher.group(2).strip();
       }
-      normalized = sosMatcher.group(2).strip();
     }
 
     if (YES_ONLY.matcher(normalized).matches()) {
-      return ParsedSellerReply.yes(null, sosId);
+      return ParsedSellerReply.yes(null, publicRef, sosId);
     }
 
     Matcher yesPriceMatcher = YES_WITH_PRICE.matcher(normalized);
@@ -50,13 +68,13 @@ public class InboundSellerReplyParser {
       if (!Double.isFinite(price) || price <= 0) {
         return ParsedSellerReply.unrecognized("Quoted price must be positive.");
       }
-      return ParsedSellerReply.yes(price, sosId);
+      return ParsedSellerReply.yes(price, publicRef, sosId);
     }
 
     if (NO_ONLY.matcher(normalized).matches()) {
-      return ParsedSellerReply.no(sosId);
+      return ParsedSellerReply.no(publicRef, sosId);
     }
 
-    return ParsedSellerReply.unrecognized("Expected YES, YES <price>, or NO.");
+    return ParsedSellerReply.unrecognized("Expected YES <price> [#PS-XXXX], NO [#PS-XXXX], or reply-context message.");
   }
 }

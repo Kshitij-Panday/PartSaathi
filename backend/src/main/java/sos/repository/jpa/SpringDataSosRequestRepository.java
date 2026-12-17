@@ -1,5 +1,6 @@
 package sos.repository.jpa;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,12 @@ interface SpringDataSosRequestRepository extends JpaRepository<SosRequestEntity,
 
   @EntityGraph(attributePaths = {"buyer", "acceptedSeller", "matches", "matches.seller"})
   Optional<SosRequestEntity> findWithDetailsById(int id);
+
+  @EntityGraph(attributePaths = {"buyer", "acceptedSeller", "matches", "matches.seller"})
+  Optional<SosRequestEntity> findWithDetailsByPublicRef(String publicRef);
+
+  @EntityGraph(attributePaths = {"buyer", "acceptedSeller", "matches", "matches.seller"})
+  List<SosRequestEntity> findByAcceptedSellerIsNullAndStatus(String status);
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(

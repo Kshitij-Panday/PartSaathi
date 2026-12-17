@@ -57,9 +57,10 @@ Domain errors are mapped by `GlobalExceptionHandler`:
 
 | HTTP Status | Trigger | Response Body |
 |---|---|---|
-| `400 Bad Request` | Missing/invalid query param, malformed JSON, negative quantity/price, invalid category or decision | `{"detail": "<message>"}` |
-| `404 Not Found` | Unknown buyer, seller, inventory item, match, or SOS request ID | `{"detail": "<message>"}` |
-| `409 Conflict` | Blank part text, duplicate `(sellerId, normalizedPartNumber)`, closed request, unapproved/rejected alternative, insufficient stock, unpinged seller, or invalid acceptance | `{"detail": "<message>"}` |
+| `400 Bad Request` | Missing/invalid query param, malformed JSON, negative quantity/price, invalid category/decision, or invalid import file/selected invalid row | `{"detail": "<message>"}` |
+| `404 Not Found` | Unknown buyer, seller, inventory item, match, import batch, or SOS request ID | `{"detail": "<message>"}` |
+| `409 Conflict` | Blank part text, duplicate `(sellerId, normalizedPartNumber)`, closed request, unapproved/rejected alternative, insufficient stock, duplicate file upload without `acknowledgeDuplicateFile=true`, cancelled/in-flight batch, or invalid acceptance | `{"detail": "<message>"}` |
+| `413 Payload Too Large` | Uploaded CSV/XLSX exceeds max file size (`5 MB`) | `{"detail": "<message>"}` |
 
 ---
 
@@ -399,3 +400,159 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 - **Request Body (`TechnicianDecisionRequest`):** `{ "decision": "APPROVE" | "REJECT", "notes": string | null }`
 - **Note:** Demonstration technician workflow until user authentication is implemented. Approving unlocks that specific match for SOS dispatch and buyer acceptance; rejecting prevents dispatch and acceptance.
 - **Errors:** `400 Bad Request`, `404 Not Found`, `409 Conflict` (request already accepted or match does not require approval).
+
+---
+
+## 7. Bulk Inventory Import APIs (`InventoryImportController`)
+
+> **Demo Access Note:** Until Spring Security authentication is implemented, `sellerId` is resolved through `SupplierIdentityResolver` from the request parameter/body. Preview and header-remapping operations never modify `inventory_items`.
+
+### 7.1 Upload & Preview CSV / Excel (`.xlsx`) Import
+- **Method & URL:** `POST /inventory/import/preview`
+- **Content-Type:** `multipart/form-data`
+- **Form Fields:**
+  - `sellerId` (`integer`, required)
+  - `file` (`.csv` or `.xlsx`, max `5 MB`, max `5,000` data rows)
+  - `columnMapping` (`string` JSON, optional — overrides auto-detected header mapping)
+- **Preview Row Statuses (`previewStatus`):**
+  - `VALID_NEW` — new normalized part number for this supplier
+  - `CONFLICT_EXISTING_ACTIVE` — normalized part number already exists (`active = true`); snapshot returned in `existingItem`
+  - `CONFLICT_EXISTING_INACTIVE` — normalized part number exists (`active = false`)
+  - `DUPLICATE_IN_FILE` — repeated normalized part number within the same uploaded file
+  - `NEEDS_REVIEW` — ambiguous Excel formatting (e.g., scientific notation, `.0` decimals, Excel-formatted date, or formula error)
+  - `INVALID` — validation error (blank part number, negative/non-integer quantity, negative price, invalid category)
+- **Duplicate File Detection:** Compares the uploaded file's SHA-256 digest (`fileSha256`) against previously `COMMITTED` batches for the same `sellerId`. When matched, sets `duplicateFileDetected: true`, `duplicateOfBatchId`, and `duplicateFileWarning`.
+
+#### Example Response (`200 OK`)
+```json
+{
+  "batchId": 12,
+  "sellerId": 1,
+  "sellerName": "Factory A",
+  "fileName": "stock.csv",
+  "fileType": "CSV",
+  "fileSha256": "8d9f3a...",
+  "status": "PENDING_CONFIRMATION",
+  "duplicateFileDetected": false,
+  "duplicateOfBatchId": null,
+  "duplicateFileWarning": null,
+  "detectedHeaders": ["SKU", "Item Name", "Make", "Stock", "Unit Price", "Category"],
+  "columnMapping": {
+    "partNumber": "SKU",
+    "description": "Item Name",
+    "manufacturer": "Make",
+    "quantity": "Stock",
+    "price": "Unit Price",
+    "category": "Category"
+  },
+  "summary": {
+    "totalRows": 3,
+    "validNewCount": 1,
+    "conflictCount": 1,
+    "duplicateCount": 0,
+    "invalidCount": 1,
+    "insertedCount": 0,
+    "updatedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 0
+  },
+  "createdAt": "2026-12-17T15:50:00Z",
+  "confirmedAt": null,
+  "rows": [
+    {
+      "rowNumber": 1,
+      "rawPartNumber": "6305-2rs",
+      "normalizedPartNumber": "6305-2RS",
+      "suggestedPartNumber": null,
+      "manufacturer": "SKF",
+      "description": "Deep groove bearing",
+      "category": "BEARING",
+      "quantity": 6,
+      "price": 720.0,
+      "specifications": {},
+      "rawRowData": { "SKU": "6305-2rs", "Stock": "6" },
+      "previewStatus": "VALID_NEW",
+      "resolutionStatus": "PENDING",
+      "errorMessage": null,
+      "existingItem": null
+    }
+  ]
+}
+```
+
+### 7.2 Re-Map Columns on Pending Batch
+- **Method & URL:** `POST /inventory/import/{batchId}/preview-mapping`
+- **Request Body (`RemapImportColumnsRequest`):**
+```json
+{
+  "sellerId": 1,
+  "columnMapping": {
+    "partNumber": "ColA",
+    "quantity": "ColB",
+    "spec.bore": "BoreSize"
+  }
+}
+```
+- **Response (`200 OK`):** Updated `InventoryImportPreviewResponse` (still `PENDING_CONFIRMATION`; `inventory_items` untouched).
+
+### 7.3 Confirm & Atomically Commit Selected Import Rows
+- **Method & URL:** `POST /inventory/import/{batchId}/confirm`
+- **Request Body (`ConfirmInventoryImportRequest`):**
+```json
+{
+  "sellerId": 1,
+  "conflictPolicy": "SKIP",
+  "inactivePolicy": "SKIP",
+  "updateMetadataOnConflict": false,
+  "acknowledgeDuplicateFile": false,
+  "selectedRowNumbers": [1, 2],
+  "rowOverrides": [
+    { "rowNumber": 2, "action": "ADD_TO_QUANTITY", "updateMetadata": false }
+  ]
+}
+```
+- **Rules:**
+  - `conflictPolicy`: `SKIP` (default — never overwrites silently), `ADD_TO_QUANTITY` (increments `quantity` only by default, preserving existing `price`, `manufacturer`, `description`, `category`, and `specifications` unless `updateMetadataOnConflict` / `updateMetadata` is `true`), or `REPLACE_QUANTITY`.
+  - `inactivePolicy`: `SKIP` (default) or `REACTIVATE_AND_UPDATE`.
+  - `selectedRowNumbers`: optional subset of row numbers; invalid/duplicate/needs-review rows remain uncommitted (`NOT_IMPORTED`). Explicitly selecting an invalid/duplicate/needs-review row returns `400 Bad Request`.
+  - **Duplicate File Safeguard:** If the file SHA-256 matches a prior `COMMITTED` batch for the same supplier, confirmation returns `409 Conflict` unless `acknowledgeDuplicateFile: true`.
+  - **Idempotency & Concurrency:** Confirming an already-`COMMITTED` batch returns `200 OK` with its committed summary without re-applying quantities. Concurrent confirmations synchronize atomically via `PENDING_CONFIRMATION → COMMITTING`.
+
+#### Example Response (`200 OK`)
+```json
+{
+  "batchId": 12,
+  "sellerId": 1,
+  "fileName": "stock.csv",
+  "fileSha256": "8d9f3a...",
+  "status": "COMMITTED",
+  "insertedCount": 1,
+  "updatedCount": 1,
+  "skippedCount": 0,
+  "failedCount": 1,
+  "confirmedAt": "2026-12-17T15:51:00Z",
+  "rows": [
+    {
+      "rowNumber": 1,
+      "rawPartNumber": "6305-2rs",
+      "normalizedPartNumber": "6305-2RS",
+      "previewStatus": "VALID_NEW",
+      "resolutionStatus": "INSERTED",
+      "errorMessage": null,
+      "targetInventoryItemId": 14
+    }
+  ]
+}
+```
+
+### 7.4 Cancel Pending Import Batch
+- **Method & URL:** `POST /inventory/import/{batchId}/cancel?sellerId={sellerId}`
+- **Status:** `200 OK` → `InventoryImportBatchSummaryResponse` (`status: "CANCELLED"`).
+
+### 7.5 List Supplier Import History
+- **Method & URL:** `GET /inventory/import/seller/{sellerId}`
+- **Status:** `200 OK` → `InventoryImportBatchSummaryResponse[]` (ordered newest first).
+
+### 7.6 Get Import Batch Details & Row Errors
+- **Method & URL:** `GET /inventory/import/{batchId}?sellerId={sellerId}`
+- **Status:** `200 OK` → `InventoryImportPreviewResponse` (includes full row statuses, raw row data, and error messages).

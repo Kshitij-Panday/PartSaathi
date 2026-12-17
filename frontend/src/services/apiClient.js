@@ -15,15 +15,18 @@ export class ApiError extends Error {
 
 export async function apiRequest(path, { method = "GET", body } = {}) {
   const url = `${API_BASE_URL}${path}`;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const options = {
     method,
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: isFormData
+      ? {}
+      : {
+          "Content-Type": "application/json",
+        },
   };
 
   if (body !== undefined && body !== null) {
-    options.body = JSON.stringify(body);
+    options.body = isFormData ? body : JSON.stringify(body);
   }
 
   let response;

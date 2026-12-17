@@ -122,3 +122,86 @@ export async function submitTechnicianDecision(sosId, matchId, { decision, notes
     },
   });
 }
+
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+export async function previewInventoryImport({ sellerId, file, columnMapping } = {}) {
+  const numericSeller = validatePositiveId(sellerId, "seller ID");
+  if (!file) {
+    throw new ApiError("Select a CSV or Excel (.xlsx) file to upload.", { status: 0 });
+  }
+  const lowerName = (file.name || "").toLowerCase();
+  if (!lowerName.endsWith(".csv") && !lowerName.endsWith(".xlsx")) {
+    throw new ApiError("Unsupported file format. Upload a .csv or .xlsx file.", { status: 0 });
+  }
+  if (file.size === 0) {
+    throw new ApiError("Uploaded file is empty.", { status: 0 });
+  }
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new ApiError("File exceeds the 5 MB upload size limit.", { status: 0 });
+  }
+
+  const formData = new FormData();
+  formData.append("sellerId", String(numericSeller));
+  formData.append("file", file, file.name);
+  if (columnMapping && Object.keys(columnMapping).length > 0) {
+    formData.append("columnMapping", JSON.stringify(columnMapping));
+  }
+
+  return apiRequest("/inventory/import/preview", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function remapInventoryImportColumns(batchId, { sellerId, columnMapping }) {
+  const numericBatch = validatePositiveId(batchId, "import batch ID");
+  const numericSeller = validatePositiveId(sellerId, "seller ID");
+  return apiRequest(`/inventory/import/${numericBatch}/preview-mapping`, {
+    method: "POST",
+    body: {
+      sellerId: numericSeller,
+      columnMapping: columnMapping || {},
+    },
+  });
+}
+
+export async function confirmInventoryImport(batchId, payload = {}) {
+  const numericBatch = validatePositiveId(batchId, "import batch ID");
+  const numericSeller = validatePositiveId(payload.sellerId, "seller ID");
+  return apiRequest(`/inventory/import/${numericBatch}/confirm`, {
+    method: "POST",
+    body: {
+      sellerId: numericSeller,
+      conflictPolicy: payload.conflictPolicy || "SKIP",
+      inactivePolicy: payload.inactivePolicy || "SKIP",
+      updateMetadataOnConflict: Boolean(payload.updateMetadataOnConflict),
+      acknowledgeDuplicateFile: Boolean(payload.acknowledgeDuplicateFile),
+      selectedRowNumbers: Array.isArray(payload.selectedRowNumbers)
+        ? payload.selectedRowNumbers
+        : null,
+      rowOverrides: Array.isArray(payload.rowOverrides) ? payload.rowOverrides : [],
+    },
+  });
+}
+
+export async function cancelInventoryImport(batchId, sellerId) {
+  const numericBatch = validatePositiveId(batchId, "import batch ID");
+  const numericSeller = validatePositiveId(sellerId, "seller ID");
+  return apiRequest(`/inventory/import/${numericBatch}/cancel?sellerId=${numericSeller}`, {
+    method: "POST",
+  });
+}
+
+export async function getInventoryImportHistory(sellerId) {
+  const numericSeller = validatePositiveId(sellerId, "seller ID");
+  return apiRequest(`/inventory/import/seller/${numericSeller}`, { method: "GET" });
+}
+
+export async function getInventoryImportBatch(batchId, sellerId) {
+  const numericBatch = validatePositiveId(batchId, "import batch ID");
+  const numericSeller = validatePositiveId(sellerId, "seller ID");
+  return apiRequest(`/inventory/import/${numericBatch}?sellerId=${numericSeller}`, {
+    method: "GET",
+  });
+}

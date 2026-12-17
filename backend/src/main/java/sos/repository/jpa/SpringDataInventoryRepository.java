@@ -1,6 +1,7 @@
 package sos.repository.jpa;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -21,6 +22,10 @@ interface SpringDataInventoryRepository extends JpaRepository<InventoryItemEntit
   @EntityGraph(attributePaths = "seller")
   Optional<InventoryItemEntity> findWithSellerBySellerIdAndNormalizedPartNumber(
       int sellerId, String normalizedPartNumber);
+
+  @EntityGraph(attributePaths = "seller")
+  List<InventoryItemEntity> findBySellerIdAndNormalizedPartNumberIn(
+      int sellerId, Collection<String> normalizedPartNumbers);
 
   @EntityGraph(attributePaths = "seller")
   List<InventoryItemEntity> findBySellerIdOrderByIdAsc(int sellerId);

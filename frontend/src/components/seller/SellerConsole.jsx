@@ -21,7 +21,7 @@ export default function SellerConsole({
   onSubmitReply,
 }) {
   const [requestIdInput, setRequestIdInput] = useState(
-    activeRequest?.id ? String(activeRequest.id) : "1"
+    activeRequest?.id ? String(activeRequest.id) : ""
   );
   const [loadedRequest, setLoadedRequest] = useState(activeRequest || null);
   const [loadedAlternatives, setLoadedAlternatives] = useState(activeAlternatives || null);
@@ -79,7 +79,7 @@ export default function SellerConsole({
           <div>
             <h2 className="card-title">Load SOS Request</h2>
             <p className="card-subtitle">
-              Enter an SOS number to view your own unlocked request and submit a quote.
+              Choose a request from your supplier inbox or enter its number here.
             </p>
           </div>
           {sessionRequests.length > 0 && (
@@ -142,7 +142,7 @@ export default function SellerConsole({
         <EmptyState
           icon={<StoreIcon size={20} />}
           title="No SOS request loaded"
-          description="Ask the buyer for the SOS number. You can respond once your supply wave opens."
+          description="Open your supplier inbox to find requests available to you."
         />
       ) : (
         <>

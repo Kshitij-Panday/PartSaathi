@@ -22,6 +22,8 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
   private final AtomicInteger nextId = new AtomicInteger(1);
   private final AtomicInteger nextMatchId = new AtomicInteger(1);
 
+  public List<SosRequest> snapshot() { return List.copyOf(requests.values()); }
+
   @Override
   public SosRequest save(SosRequest request) {
     if (request.getId() == null) {

@@ -3,6 +3,7 @@ import {
   ActivityIcon,
   BrandIcon,
   CloseIcon,
+  ClockIcon,
   DashboardIcon,
   PackageIcon,
   SearchIcon,
@@ -14,6 +15,8 @@ const BASE_NAV_ITEMS = [
   { id: "new-sos", label: "Raise Emergency SOS", icon: SosBoltIcon, sos: true },
   { id: "dashboard", label: "Overview Dashboard", icon: DashboardIcon },
   { id: "active", label: "Active SOS Workspace", icon: ActivityIcon },
+  { id: "history", label: "Request history", icon: ClockIcon },
+  { id: "inbox", label: "Supplier inbox", icon: ActivityIcon },
   { id: "inventory", label: "Supplier Inventory Workspace", icon: PackageIcon },
   { id: "inventory-search", label: "Part & Alternative Search", icon: SearchIcon },
   { id: "seller-console", label: "Supplier Response Workspace", icon: StoreIcon },
@@ -33,7 +36,7 @@ export default function Sidebar({
       ? "API Verified"
       : apiConnected === false
         ? "Backend Unreachable"
-        : "Not Yet Tested";
+        : "Signed in";
   const connClass = apiConnected === true ? "ok" : apiConnected === false ? "err" : "idle";
 
   return (

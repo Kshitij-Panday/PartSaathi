@@ -14,14 +14,16 @@ import sos.service.*;
 
 @RestController
 public class Access {
+  private final RequestFeed feed;
   private final HttpServletRequest http;
   private final AccountStore store;
   private final SosRequestRepository requests;
   private final MatchingService matching;
   private final AlternativeDiscoveryService alternatives;
 
-  Access(HttpServletRequest http, AccountStore store, SosRequestRepository requests,
+  Access(RequestFeed feed, HttpServletRequest http, AccountStore store, SosRequestRepository requests,
       MatchingService matching, AlternativeDiscoveryService alternatives) {
+    this.feed = feed;
     this.http = http;
     this.store = store;
     this.requests = requests;
@@ -41,6 +43,18 @@ public class Access {
     return user.sellerId();
   }
 
+  @GetMapping("/sos/inbox")
+  RequestFeed.Page inbox(@RequestParam(defaultValue = "2147483648") long before,
+      @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String q) {
+    return feed.list(identity("supplier", null), true, before, status, q);
+  }
+
+  @GetMapping("/sos/history")
+  RequestFeed.Page history(@RequestParam(defaultValue = "2147483648") long before,
+      @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String q) {
+    return feed.list(identity("buyer", null), false, before, status, q);
+  }
+
   private SosRequest request(int id) {
     return requests.findById(id).orElseThrow(Access::denied);
   }
@@ -53,6 +67,8 @@ public class Access {
       identity("buyer", sos.getBuyerId());
     } else {
       int seller = identity("supplier", null);
+      if (sos.getAcceptedSellerId() != null && sos.getAcceptedSellerId() != seller
+          && !feed.participated(id, seller)) throw denied();
       if (matching.getPingedMatches(sos, System.currentTimeMillis()).stream()
           .noneMatch(m -> m.sellerId() == seller)) throw denied();
     }

@@ -204,6 +204,7 @@ export default function Dashboard({
               Recent requests
             </h3>
           </div>
+          <Button variant="secondary" onClick={() => onNavigate("history")}>View request history</Button>
           <p className="card-subtitle">Requests opened or created in this session appear here.</p>
           {sessionRequests.length > 0 && (
             <div className="row">

@@ -91,3 +91,19 @@ Only `feature/authentication-authorization` adds sign-in. Astra stays at `30695e
 - Authentication covers username registration, login, logout, session restoration and expiry. The server checks buyer ownership, supplier identity and dispatch eligibility. Assigned platform technicians review only an open SOS for up to 24 hours. The buyer may remove or replace them. A review records the actor and decision time. New accounts cannot claim historical sellers.
 - Hydrogen supplied permission test scenarios. All 12 Spring tests passed, including cross-account requests, quotes, stock, assignment and revoked access. The Vite production build and a Chromium run on disposable PostgreSQL 16 covered three accounts, review, removal, sign-out and sign-in. A separate exact-match request reduced the supplier's stock from three to two on acceptance.
 - The earlier 24 browser cases assume an unauthenticated demo and supplier switching. Their results apply to Astra only. The new branch uses the authenticated browser test. Remaining work includes organization membership, invitation lifecycle, password recovery, individual inboxes and a versioned migration plan. No legacy identities were backfilled.
+
+## Stage 8A · Account lists · 17 December 2026
+
+On feature/authentication-authorization, GET /sos/inbox and GET /sos/history use the session identity. The lists read existing request, match and offer data without marking dispatch or triggering notifications. PostgreSQL uses a bounded query and the memory profile uses the existing wave calculator. Twelve rows per page, newest first. A cursor keeps older pages stable as new requests arrive.
+
+All 16 Spring tests passed, including four new cases covering ownership, wave cutoff and approval, private prices, status changes and pagination. Hydrogen reviewed dispatch and privacy scenarios. Browser and PostgreSQL verification follow in Stage 8B.
+
+## Stage 8B · Supplier inbox and buyer history verified
+
+Added role-specific navigation, search, status filters, paging and ten-second refresh on visible list screens. Selecting a row opens the existing response or acceptance workspace. The account guide describes the workflow. No schema, dispatch, messaging or teammate branch changes.
+
+The final build passed all 17 Spring tests and Vite production compilation. A Chromium run on PostgreSQL verified supplier discovery without number entry, buyer search and reset, automatic quote updates, acceptance, stock reservation, fresh-session history and a 390-pixel viewport width check. The account suite also repeated the technician assignment and removal workflow. An additional regression covers rejected substitute prices and unanswered closed requests.
+
+The PostgreSQL wave trial used four exact suppliers and a seeded repair shop. The initial test expected three exact suppliers. The existing routing algorithm reserves one of those slots for repair. Comparing against the buyer's actual queue confirmed two exact matches plus repair initially, all four exact suppliers after 31 seconds on the open request, and no late delivery for a closed one. Fifteen buyer requests returned 12 and 3 distinct rows. Rival prices stayed private. Only synthetic local accounts were used, with no external messages.
+
+The earlier unauthenticated browser suites still belong to the Astra demo. The live lists use polling and do not provide push notifications. Repeat the account workflow with frontend/tests/browser/accounts.cjs as described in accounts.md.

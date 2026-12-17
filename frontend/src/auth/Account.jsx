@@ -6,8 +6,8 @@ import "./account.css";
 const Account = createContext(null);
 export const useAccount = () => useContext(Account);
 const pages = {
-  buyer: ["dashboard", "new-sos", "active", "inventory-search"],
-  supplier: ["inventory", "seller-console", "inventory-search"],
+  buyer: ["dashboard", "new-sos", "active", "history", "inventory-search"],
+  supplier: ["inventory", "inbox", "seller-console", "inventory-search"],
   technician: ["inventory-search"],
 };
 

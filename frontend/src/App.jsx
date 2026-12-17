@@ -6,10 +6,19 @@ import ActiveRequest from "./pages/ActiveRequest.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import InventoryPage from "./pages/InventoryPage.jsx";
 import InventorySearchPage from "./pages/InventorySearchPage.jsx";
+import RequestFeed from "./auth/RequestFeed.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
 
 const BASE_PAGE_META = {
+  inbox: {
+    title: "Supplier inbox",
+    subtitle: "Review incoming requests, your quotes and accepted offers",
+  },
+  history: {
+    title: "Request history",
+    subtitle: "Track every SOS raised by your account across sessions",
+  },
   dashboard: {
     title: "Overview Dashboard",
     subtitle: "PartSaathi · Industrial Spare Parts Discovery & Emergency Procurement",
@@ -104,6 +113,17 @@ function Workspace() {
       activeRequest={sos.activeRequest}
       apiConnected={sos.apiConnected}
     >
+      {(currentPage === "history" || currentPage === "inbox") && (
+        <RequestFeed key={currentPage} page={currentPage} onNavigate={navigate}
+          onOpen={async id => {
+            setCreatedNotice(null);
+            const selected = await sos.refreshRequest(id);
+            if (selected && readPageFromHash() === currentPage) {
+              navigate(currentPage === "inbox" ? "seller-console" : "active");
+            }
+          }} />
+      )}
+
       {currentPage === "dashboard" && (
         <Dashboard
           activeRequest={sos.activeRequest}

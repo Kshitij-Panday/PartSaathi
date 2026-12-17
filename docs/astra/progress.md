@@ -76,3 +76,9 @@ Release one [Gemini Hydrogen task](next-prompt.md) at a time. Check current bran
 The [access design](access-design.md) covers all four existing controllers and tests for unauthorized cross-organization actions. Hydrogen’s draft was reviewed against current ownership gaps. The owner selected platform technicians assigned to the specific SOS. No sign-in or migration code has been applied. The Stage 6 PostgreSQL demo uses isolated synthetic data and presentation mode.
 
 The separate [Hydrogen review log](review-log.md) records independent investigations during the usage reset window. These are proposals, with no production changes.
+
+## 17 December · Branch refresh and independent reviews
+
+A fresh fetch and remote head check found three branches. PR #2 merged P3 into main. Main `5d68f5b` and P3 `b6e3092` share tree `2b56dcc`. Persistence stays at `d51df41`. The upstream delta against `190dd9b` spans 36 files. An isolated upstream build passed 24 Java and seven OCR tests. Vite built with a large-chunk warning. Incoming WhatsApp replies still use NoOpSellerReplyRouter. No live provider calls were made.
+
+The overlapping files are backend/pom.xml, frontend/src/App.jsx and frontend/src/components/sos/SosForm.jsx. Preserve both sets of tests and the editable search handoff when reviewing OCR integration. No merge or push occurred. Hydrogen completed four source-referenced reviews on assignment, concurrent stock edits, counters and memory. Their proposals await implementation and testing.

@@ -62,7 +62,7 @@ Still open are load testing of competing transactions, stock edits racing accept
 ## Prioritized work
 
 5. **P0** Test simultaneous inventory edits, acceptance and counter updates under contention. Reconcile legacy dispatch rows in a reviewed migration.
-6. **Release blocker** Agree on server-side identity and access rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.
+6. **Release blocker** Implement server-side identity and assignment rules before public deployment. Protect seller edits, quote ownership, buyer acceptance and technician review. Define a migration path for legacy matches.
 7. **P1** Profile inventory scans and polling. Set up versioned migrations, deployment checks, explicit field-clearing semantics and CSV preview.
 8. **P1** Coordinate P3 extraction, OCR assets and WhatsApp routing before any port. Keep provider credentials out of the browser. Preserve manual paths.
 9. **P2** Prioritize the remaining roadmap with the team. See the matrix for delivery, OTP, simulated payments, Backup Circle, rentals, trends, AI, inbox and request history.
@@ -70,3 +70,9 @@ Still open are load testing of competing transactions, stock edits racing accept
 ## Handoff rule
 
 Release one [Gemini Hydrogen task](next-prompt.md) at a time. Check current branch, worktree and teammate updates before changing a file. Record checks, resource impact and unresolved issues here. If a check fails, stay on that task. Do not merge, push or run against production.
+
+## Stage 7 · Design drafted, assignment scope selected
+
+The [access design](access-design.md) covers all four existing controllers and tests for unauthorized cross-organization actions. Hydrogen’s draft was reviewed against current ownership gaps. The owner selected platform technicians assigned to the specific SOS. No sign-in or migration code has been applied. The Stage 6 PostgreSQL demo uses isolated synthetic data and presentation mode.
+
+The separate [Hydrogen review log](review-log.md) records independent investigations during the usage reset window. These are proposals, with no production changes.

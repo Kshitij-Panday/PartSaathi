@@ -38,3 +38,7 @@ Thumbs.db
 !.env.example
 
 /backup/
+/ai-service/.venv/
+__pycache__/
+.pytest_cache/
+/ai-service/model-cache/

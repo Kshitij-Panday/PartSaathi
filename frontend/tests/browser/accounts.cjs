@@ -63,6 +63,22 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
       return r.json();
     }
     if (process.env.RUN_HYBRID === "true") {
+      await button(buyer,"Part & Alternative Search").click();
+      const missing = await search("6206-2RS");
+      assert.deepEqual(missing.identifiers, ["6206-2RS"]);
+      assert.deepEqual(missing.results, []);
+      assert.equal(missing.semanticStatus, "NOT_NEEDED");
+      await buyer.getByText("No available stock matches this search").waitFor();
+      assert.equal(await buyer.locator("tbody tr").count(), 0);
+      // A new SOS for the requested number is still allowed, never one for a different part.
+      await button(buyer,"Raise SOS for 6206-2RS").waitFor();
+      assert.equal(await button(buyer,"Raise SOS for 6205-2RS").count(), 0);
+
+      const shielded = await search("6205-ZZ");
+      assert.deepEqual(shielded.results.map(r => [r.partNumber, r.classification]), [["6205-ZZ", "EXACT"]]);
+      await buyer.getByText("Exact match", {exact:true}).waitFor();
+      await button(buyer,"Raise SOS for 6205-ZZ").waitFor();
+
       await supplier.locator("#inv-part-number").fill("6206-2RS");
       await supplier.locator("#inv-category").selectOption("BEARING");
       await supplier.locator("#inv-manufacturer").fill("SKF");
@@ -70,9 +86,25 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
       await supplier.locator("#inv-quantity").fill("5");
       await button(supplier,"Add Inventory Item").click();
       await supplier.locator("table").getByText("6206-2RS",{exact:true}).first().waitFor();
-      await button(buyer,"Part & Alternative Search").click();
+      const stockedBearing = await search("6206-2RS");
+      assert.deepEqual(stockedBearing.results.map(r => [r.partNumber, r.classification, r.quantity]),
+        [["6206-2RS", "EXACT", 5]]);
+      await buyer.locator("tbody tr").filter({hasText:"6206-2RS"}).getByText("Exact match").waitFor();
+      await button(buyer,"Raise SOS for 6206-2RS").waitFor();
+
+      for (const query of ["bearing for industrial machinery", "SKF bearing 6205"]) {
+        const response = await search(query);
+        assert.equal(response.semanticStatus, "RANKED");
+        assert(response.results.some(r => r.partNumber === "6205-2RS"));
+        assert.equal(response.results.some(r => r.partNumber === "6206-2RS"), query.startsWith("bearing"));
+        assert(response.results.every(r => r.classification === "RELATED"));
+        assert.equal(await buyer.getByText("Related · fit unverified", {exact:true}).count(), response.results.length);
+        assert.equal(await buyer.getByRole("button",{name:/Raise SOS for /}).count(),0);
+      }
       const exact = await search("6205-2RS");
       assert.equal(exact.results[0].classification,"EXACT");
+      assert.equal(await button(buyer,"Raise SOS for 6205-2RS").count(),3);
+      assert.equal(await buyer.getByText("Exact match",{exact:true}).count(),3);
       assert(!exact.results.some(row => row.partNumber==="6206-2RS"));
       const held = exact.results.find(row=>row.partNumber==="6205-ZZ");
       assert.equal(held.classification,"POTENTIAL_FUNCTIONAL_ALTERNATIVE");
@@ -83,6 +115,16 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
       assert(compact.results.length > 0 && compact.results.every(r =>
         r.classification === "RELATED" && r.partNumber === "6205-2RS"));
       assert.equal(await buyer.getByRole("button",{name:/Raise SOS for /}).count(),0);
+      // Exercise the UI guard independently. A mixed response must never promote
+      // the related row just because a different row is exact.
+      await buyer.route("**/inventory/search", route => route.fulfill({json:{
+        ...stockedBearing, results:[stockedBearing.results[0], compact.results[0]]
+      }}), {times:1});
+      await search("mixed results UI fixture");
+      await button(buyer,"Raise SOS for 6206-2RS").waitFor();
+      assert.equal(await button(buyer,"Raise SOS for 6205-2RS").count(),0);
+      assert.equal(await buyer.getByText("Related · fit unverified",{exact:true}).count(),1);
+
       const related = await search("rubber sealed industrial motor bearing");
       assert.equal(related.semanticStatus,"RANKED");
       assert(related.results.some(r => r.partNumber==="6206-2RS"));

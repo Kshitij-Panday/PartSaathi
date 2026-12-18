@@ -55,6 +55,68 @@ class PartSearchServiceTest {
     verify(ranker).rank(anyString(), eq(List.of()));
   }
 
+  @Test void missingBearingDoesNotFallBackToThreeSellersSharingOnlyTheSuffix() {
+    var response = service.search(new Query(" 6206-2rs ", null, null));
+    assertEquals(List.of("6206-2RS"), response.identifiers());
+    assertEquals(List.of(), response.results().stream().map(Result::partNumber).toList());
+    verify(ranker).rank(anyString(), eq(List.of()));
+  }
+
+  @Test void missingBearingStaysExcludedWhenRankingIsDisabled() {
+    when(ranker.rank(anyString(), anyList())).thenReturn(new SemanticRanker.Ranking("DISABLED", Map.of()));
+    assertEquals(List.of(), search("6206-2RS").stream().map(Result::partNumber).toList());
+  }
+
+  @Test void exactBearingAndTechnicianGateRemainDirectional() {
+    var rows = search("6205-2RS");
+    assertEquals(3, rows.stream().filter(r -> r.classification().equals("EXACT")).count());
+    var held = rows.getLast();
+    assertEquals("6205-ZZ", held.partNumber());
+    assertEquals("POTENTIAL_FUNCTIONAL_ALTERNATIVE", held.classification());
+    assertTrue(held.approvalRequired());
+
+    var shielded = search("6205-ZZ");
+    assertEquals(1, shielded.size());
+    assertEquals("6205-ZZ", shielded.getFirst().partNumber());
+    assertEquals("EXACT", shielded.getFirst().classification());
+    assertFalse(shielded.getFirst().approvalRequired());
+  }
+
+  @Test void sharedSuffixBrandAndCategoryCannotAdmitADifferentBearingBase() {
+    add("6305-2RS", "25mm", 4, true);
+    add("6206-2RS", "30mm", 0, true);
+    for (String q : List.of("SKF bearing 6206-2RS", "6206 2RS", "SKF-6206-2RS", "62062RS")) {
+      assertTrue(search(q).isEmpty(), q);
+    }
+    verify(ranker, times(4)).rank(anyString(), eq(List.of()));
+  }
+
+  @Test void exact6206StockWinsWithoutSemanticCandidates() {
+    add("6206-2RS", "30mm", 3, true);
+    var rows = search("6206-2RS");
+    assertEquals(1, rows.size());
+    assertEquals("6206-2RS", rows.getFirst().partNumber());
+    assertEquals("EXACT", rows.getFirst().classification());
+    assertEquals(3, rows.getFirst().quantity());
+    verify(ranker).rank(anyString(), eq(List.of()));
+  }
+
+  @Test void generalDescriptionStaysBroadButPartialSeriesConstrainsBrandSearch() {
+    add("6206-2RS", "30mm", 3, true);
+    add("6205-C3", "25mm", 4, true);
+    var broad = search("bearing for industrial machinery");
+    assertTrue(broad.stream().anyMatch(r -> r.partNumber().equals("6205-2RS")));
+    assertTrue(broad.stream().anyMatch(r -> r.partNumber().equals("6206-2RS")));
+    assertTrue(broad.stream().allMatch(r -> r.classification().equals("RELATED")));
+
+    var partial = service.search(new Query("SKF bearing 6205", null, null));
+    assertEquals("SKF", partial.manufacturer());
+    assertEquals(List.of("6205"), partial.identifiers());
+    assertEquals("6205-C3", partial.results().getFirst().partNumber());
+    assertTrue(partial.results().stream().allMatch(r ->
+        r.partNumber().startsWith("6205-") && r.classification().equals("RELATED")));
+  }
+
   @Test void separatorChangesAreSuggestionsOnly() {
     add("6206-2RS", "30mm", 4, true);
     for (String q : List.of("62052RS", "6205 2RS")) {

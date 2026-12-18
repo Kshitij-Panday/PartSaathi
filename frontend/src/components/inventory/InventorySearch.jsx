@@ -7,6 +7,8 @@ import { SearchIcon, SosBoltIcon } from "../common/Icons.jsx";
 import LoadingSpinner from "../common/LoadingSpinner.jsx";
 import StockStatusBadge from "./StockStatusBadge.jsx";
 
+const isExact = (item) => item.classification === "EXACT";
+
 const EXAMPLE_PARTS = ["6205-2RS", "6205-ZZ", "B-42 BELT"];
 
 export default function InventorySearch({
@@ -22,7 +24,7 @@ export default function InventorySearch({
   const [category, setCategory] = useState("");
   const results = search?.results.filter(item => !item.evidence) ?? [];
   const activeSearchedPart = search?.identifiers.length === 1 ? search.identifiers[0] : "";
-  const exact = results.some(item => item.classification === "EXACT");
+  const hasExact = results.some(isExact);
   const status = {
     RANKED: "Description ranking on · Check dimensions and fit before selecting a part.",
     DISABLED: "Searching by part number, keywords and specifications.",
@@ -106,10 +108,10 @@ export default function InventorySearch({
         <div className="stack" role="status">
           <strong>Results for “{initialQuery}”</strong>
           <span className="field-hint">{status[search.semanticStatus]}</span>
-          {exact && onRaiseSosForPart && (
+          {hasExact && onRaiseSosForPart && (
             <span className="field-hint">An SOS requests the part number across suppliers. Confirm specifications and manufacturer before accepting a quote.</span>
           )}
-          {results.length > 0 && !exact && (
+          {results.length > 0 && !hasExact && (
             <div className="alert alert-info">
               Related products have no verified fit. Review a part number and search it separately before raising an SOS.
             </div>
@@ -159,18 +161,18 @@ export default function InventorySearch({
                     <div className="field-hint">{item.description}</div>
                   </td>
                   <td>
-                    <StatusBadge variant={exact ? "exact" : "neutral"}>
-                      {exact ? "Exact match" : "Related · fit unverified"}
+                    <StatusBadge variant={isExact(item) ? "exact" : "neutral"}>
+                      {isExact(item) ? "Exact match" : "Related · fit unverified"}
                     </StatusBadge>
                     <div className="field-hint">{item.reason}</div>
                     {item.matched.length > 0 && <div>Matched · {item.matched.join(", ")}</div>}
                     {item.unknown.length > 0 && <strong>Unknown · {item.unknown.join(", ")}</strong>}
-                    {exact && onRaiseSosForPart && !item.unknown.length && (
+                    {isExact(item) && !item.approvalRequired && onRaiseSosForPart && !item.unknown.length && (
                       <Button variant="sos" size="sm" onClick={() => onRaiseSosForPart(item.partNumber)}>
                         <SosBoltIcon size={15} /> Raise SOS for {item.partNumber}
                       </Button>
                     )}
-                    {!exact && !item.unknown.length && <Button variant="secondary" size="sm" onClick={() => handleQuickPick(item.partNumber)}>
+                    {!isExact(item) && !item.unknown.length && <Button variant="secondary" size="sm" onClick={() => handleQuickPick(item.partNumber)}>
                       Check part number
                     </Button>}
                   </td>

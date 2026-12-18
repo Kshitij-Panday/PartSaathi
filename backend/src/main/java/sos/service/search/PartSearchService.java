@@ -39,6 +39,8 @@ public class PartSearchService {
   private record Hit(Result result, String key, Tier tier, boolean brand, int words, double credibility,
                      int distance, int id, String text) {}
 
+  // Match the numeric designation in extracted codes, never arbitrary numbers in prose.
+  private static final Pattern NUMERIC_BASE = Pattern.compile("^(\\d{4,5}?)(?=$|[- /A-Z]|2RS|2Z)");
   private static final Pattern CATEGORY = Pattern.compile(
       "\\b(BEARING|BEARIN|BERING|BEARNG|BRG|BELT|SENSOR|MOTOR|VALVE|PROXIMITY|TRANSDUCER)S?\\b");
   private static final Set<String> PRODUCT_ATTRIBUTES = Set.of("bore", "innerdiameter", "outerdiameter",
@@ -91,7 +93,12 @@ public class PartSearchService {
     exact.add(query); // Preserve literal searches even for unrecognised supplier SKUs.
     // A missing separator can suggest a spelling, never prove identity or fit.
     Set<String> spellings = new LinkedHashSet<>();
-    for (String id : identifiers) spellings.add(compact(id));
+    Set<String> requestedBases = new LinkedHashSet<>();
+    for (String id : identifiers) {
+      spellings.add(compact(id));
+      var base = NUMERIC_BASE.matcher(id);
+      if (base.find()) requestedBases.add(base.group(1));
+    }
     var evidence = new HashMap<String, PartCompatibility>();
     // Use the first identifier as the reference. A second code in the same query must
     // never promote a known review-only alternative or override an exclusion.
@@ -116,6 +123,13 @@ public class PartSearchService {
       boolean direct = exact.contains(code) && !evidence.containsKey(code);
       var link = evidence.get(code);
       if (link != null && link.classification() == INCOMPATIBLE) continue;
+      boolean spelling = spellings.contains(compact(code));
+      // Shared seals, keywords or a brand cannot establish a different bearing size.
+      // Keep explicit catalogue comparisons directional and retain their approval gates.
+      if (!direct && link == null && !spelling && !requestedBases.isEmpty()) {
+        var base = NUMERIC_BASE.matcher(code);
+        if (!base.find() || !requestedBases.contains(base.group(1))) continue;
+      }
       if ((explicitCategory || (!direct && link == null && !family.isEmpty()))
           && item.category() != category && (explicitCategory || item.category() != PartCategory.OTHER)) continue;
       var check = specs.compare(item.category() == category ? item.specifications() : Map.of());
@@ -125,7 +139,6 @@ public class PartSearchService {
       String upper = text.toUpperCase(Locale.ROOT);
       int words = (int) terms.stream().filter(upper::contains).count();
       boolean sameCategory = !family.isEmpty() && item.category() == category;
-      boolean spelling = spellings.contains(compact(code));
       if (!direct && link == null && !spelling && !sameCategory && !sameBrand && words == 0) continue;
       boolean review = link != null && (link.approvalRequired() || link.classification() == POTENTIAL_FUNCTIONAL_ALTERNATIVE);
       Tier tier;

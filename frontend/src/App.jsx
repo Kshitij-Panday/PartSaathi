@@ -12,8 +12,10 @@ import InventorySearchPage from "./pages/InventorySearchPage.jsx";
 import RequestFeed from "./auth/RequestFeed.jsx";
 import NewSos from "./pages/NewSos.jsx";
 import SellerConsolePage from "./pages/SellerConsolePage.jsx";
+import RiderSimulationPage from "./pages/RiderSimulationPage.jsx";
 
 const OcrSpike = lazy(() => import("./pages/OcrSpike.jsx"));
+const DeliveryTrackingPage = lazy(() => import("./pages/DeliveryTrackingPage.jsx"));
 
 const BASE_PAGE_META = {
   inbox: {
@@ -35,6 +37,14 @@ const BASE_PAGE_META = {
   active: {
     title: "Active SOS Workspace",
     subtitle: "Live supplier waves, matching routes, quotes, and offer acceptance",
+  },
+  "delivery-tracking": {
+    title: "Delivery & Logistics Tracking",
+    subtitle: "Manage fulfillment method, simulated rider map, and 4-digit OTP confirmation",
+  },
+  "rider-demo": {
+    title: "Simulated Rider Console (Demo)",
+    subtitle: "Demo rider actions for THIRD_PARTY deliveries — no external courier connected",
   },
   inventory: {
     title: "Supplier Inventory Workspace",
@@ -177,6 +187,20 @@ function Workspace() {
           onNavigate={navigate}
         />
       )}
+
+      {currentPage === "delivery-tracking" && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <LoadingSpinner label="Loading delivery tracking..." />
+            </div>
+          }
+        >
+          <DeliveryTrackingPage activeRequest={sos.activeRequest} onNavigate={navigate} />
+        </Suspense>
+      )}
+
+      {currentPage === "rider-demo" && <RiderSimulationPage />}
 
       {currentPage === "inventory" && <InventoryPage onNavigate={navigate} />}
 

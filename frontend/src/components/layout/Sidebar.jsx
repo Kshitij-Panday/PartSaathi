@@ -16,6 +16,8 @@ const BASE_NAV_ITEMS = [
   { id: "new-sos", label: "Raise Emergency SOS", icon: SosBoltIcon, sos: true },
   { id: "dashboard", label: "Overview Dashboard", icon: DashboardIcon },
   { id: "active", label: "Active SOS Workspace", icon: ActivityIcon },
+  { id: "delivery-tracking", label: "Delivery Tracking", icon: PackageIcon },
+  { id: "rider-demo", label: "Simulated Rider Demo", icon: StoreIcon },
   { id: "history", label: "Request history", icon: ClockIcon },
   { id: "inbox", label: "Supplier inbox", icon: ActivityIcon },
   { id: "inventory", label: "Supplier Inventory Workspace", icon: PackageIcon },

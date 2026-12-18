@@ -7,6 +7,7 @@ import ErrorMessage from "../common/ErrorMessage.jsx";
 import { RefreshIcon, StoreIcon } from "../common/Icons.jsx";
 import LoadingSpinner from "../common/LoadingSpinner.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
+import SellerDeliveryPanel from "../delivery/SellerDeliveryPanel.jsx";
 import SellerReplyCard from "./SellerReplyCard.jsx";
 
 export default function SellerConsole({
@@ -215,6 +216,10 @@ export default function SellerConsole({
             requestClosed={loadedRequest.accepted != null}
             submitting={submitting}
             onSubmitReply={handleReply}
+          />
+          <SellerDeliveryPanel
+            orderId={loadedRequest.id}
+            requestClosed={loadedRequest.accepted != null}
           />
         </>
       )}

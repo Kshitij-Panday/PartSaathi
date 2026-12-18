@@ -8,8 +8,8 @@ const Account = createContext(null);
 export const useAccount = () => useContext(Account);
 const tools = IS_JUDGE_MODE ? [] : ["api-testing"];
 const pages = {
-  buyer: ["dashboard", "new-sos", "active", "history", "inventory-search", "ocr-spike", ...tools],
-  supplier: ["inventory", "inbox", "seller-console", "inventory-search", ...tools],
+  buyer: ["dashboard", "new-sos", "active", "delivery-tracking", "rider-demo", "history", "inventory-search", "ocr-spike", ...tools],
+  supplier: ["inventory", "inbox", "seller-console", "rider-demo", "inventory-search", ...tools],
   technician: ["inventory-search"],
 };
 

@@ -7,6 +7,7 @@ import java.util.*;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import sos.controller.DeliveryController;
 import sos.controller.InventoryController;
 import sos.controller.InventoryImportController;
 import sos.controller.SosController;
@@ -43,7 +44,7 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
   // Scope this module to the participating HTTP controllers. External webhook
   // integrations use their own provider verification and never use browser cookies.
   private static final Set<Class<?>> PROTECTED = Set.of(Sessions.class, Access.class,
-      InventoryController.class, InventoryImportController.class, SosController.class, SosAlternativeController.class);
+      DeliveryController.class, InventoryController.class, InventoryImportController.class, SosController.class, SosAlternativeController.class);
 
   @Override public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler)
       throws IOException {

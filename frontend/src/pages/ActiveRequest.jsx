@@ -163,6 +163,19 @@ export default function ActiveRequest({
       ) : (
         <>
           <SosRequestCard request={activeRequest} alternatives={sosAlternatives} />
+          {isClosed && (
+            <section className="card row-between" style={{ flexWrap: "wrap", gap: "10px" }}>
+              <div>
+                <h3 className="card-title">Offer Accepted — Ready for Fulfillment</h3>
+                <p className="card-subtitle">
+                  Create or track delivery, select fulfillment method, and confirm receipt with 4-digit OTP.
+                </p>
+              </div>
+              <Button variant="primary" onClick={() => onNavigate("delivery-tracking")}>
+                Create / Track Delivery
+              </Button>
+            </section>
+          )}
           <RequestTimeline request={activeRequest} />
           <OfferList
             request={activeRequest}

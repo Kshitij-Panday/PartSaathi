@@ -55,6 +55,16 @@ class PartSearchServiceTest {
     verify(ranker).rank(anyString(), eq(List.of()));
   }
 
+  @Test void separatorChangesAreSuggestionsOnly() {
+    add("6206-2RS", "30mm", 4, true);
+    for (String q : List.of("62052RS", "6205 2RS")) {
+      var results = search(q);
+      assertEquals(3, results.size());
+      assertTrue(results.stream().allMatch(row -> row.partNumber().equals("6205-2RS")
+          && row.classification().equals("RELATED") && row.evidence() == null));
+    }
+  }
+
   @Test void multipleIdentifiersCannotPromoteAHeldMatch() {
     add("6206-2RS", "30mm", 3, true);
     var rows = search("6205-2RS or 6205-ZZ or 6206-2RS");

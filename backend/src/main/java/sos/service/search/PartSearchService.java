@@ -34,7 +34,9 @@ public class PartSearchService {
   public record Response(String semanticStatus, List<String> identifiers, String manufacturer,
       PartCategory category, List<Result> results) {}
 
-  private record Hit(Result result, String key, int tier, boolean brand, int words, double credibility,
+  private enum Tier { EXACT, VERIFIED, REVIEW, SPELLING, DESCRIPTION }
+
+  private record Hit(Result result, String key, Tier tier, boolean brand, int words, double credibility,
                      int distance, int id, String text) {}
 
   private static final Pattern CATEGORY = Pattern.compile(
@@ -87,6 +89,9 @@ public class PartSearchService {
     if (identifiers.size() > 8) throw new IllegalArgumentException("Search up to eight identifiers at once");
     var exact = new LinkedHashSet<>(identifiers);
     exact.add(query); // Preserve literal searches even for unrecognised supplier SKUs.
+    // A missing separator can suggest a spelling, never prove identity or fit.
+    Set<String> spellings = new LinkedHashSet<>();
+    for (String id : identifiers) spellings.add(compact(id));
     var evidence = new HashMap<String, PartCompatibility>();
     // Use the first identifier as the reference. A second code in the same query must
     // never promote a known review-only alternative or override an exclusion.
@@ -101,6 +106,8 @@ public class PartSearchService {
         .filter(t -> t.length() >= 3 && !STOP.contains(t)).distinct().toList();
     String family = category == PartCategory.OTHER ? "" : category.name();
     String term = terms.stream().filter(t -> !t.equals(family)).findFirst().orElse(family);
+    if (identifiers.size() == 1 && identifiers.getFirst().length() >= 4)
+      term = identifiers.getFirst().substring(0, 4);
     var rows = inventory.searchStock(exact, evidence.keySet(), family, filter, term, 96);
     List<Hit> hits = new ArrayList<>();
     for (var row : rows) {
@@ -118,10 +125,15 @@ public class PartSearchService {
       String upper = text.toUpperCase(Locale.ROOT);
       int words = (int) terms.stream().filter(upper::contains).count();
       boolean sameCategory = !family.isEmpty() && item.category() == category;
-      if (!direct && link == null && !sameCategory && !sameBrand && words == 0) continue;
+      boolean spelling = spellings.contains(compact(code));
+      if (!direct && link == null && !spelling && !sameCategory && !sameBrand && words == 0) continue;
       boolean review = link != null && (link.approvalRequired() || link.classification() == POTENTIAL_FUNCTIONAL_ALTERNATIVE);
-      int tier = direct ? 0 : link == null ? 3 : review ? 2 : 1;
+      Tier tier;
+      if (direct) tier = Tier.EXACT;
+      else if (link != null) tier = review ? Tier.REVIEW : Tier.VERIFIED;
+      else tier = spelling ? Tier.SPELLING : Tier.DESCRIPTION;
       String reason = direct ? "Same normalized part number" : link != null ? "Recorded comparison for " + link.requestedPartNumber()
+          : spelling ? "Similar identifier with different separators"
           : sameBrand ? "Manufacturer match" : sameCategory ? "Same product category" : "Related inventory text";
       var result = new Result(item.partNumber(), item.manufacturer(), item.description(), item.category(),
           item.quantity(), item.price(), item.specifications(), "Seller " + item.sellerId(),
@@ -131,9 +143,10 @@ public class PartSearchService {
           credibility.calculateCredibility(row.seller()), row.seller().getKm(), item.id(), text));
     }
 
-    boolean hasExact = hits.stream().anyMatch(h -> h.tier == 0);
-    if (hasExact || !evidence.isEmpty()) hits.removeIf(h -> h.tier == 3);
-    var priority = Comparator.comparingInt(Hit::tier)
+    boolean hasExact = hits.stream().anyMatch(h -> h.tier == Tier.EXACT);
+    if (hasExact || !evidence.isEmpty()) hits.removeIf(h -> h.tier == Tier.SPELLING || h.tier == Tier.DESCRIPTION);
+    else if (hits.stream().anyMatch(h -> h.tier == Tier.SPELLING)) hits.removeIf(h -> h.tier == Tier.DESCRIPTION);
+    var priority = Comparator.comparing(Hit::tier)
         .thenComparingInt(h -> h.result.unknown().size())
         .thenComparing(Hit::brand, Comparator.reverseOrder());
     var lexical = Comparator.comparingInt(Hit::words).reversed();
@@ -141,12 +154,16 @@ public class PartSearchService {
         .thenComparingInt(Hit::distance).thenComparingInt(Hit::id);
     hits.sort(priority.thenComparing(lexical).thenComparing(tie));
     List<Hit> shortlist = hits.subList(0, Math.min(32, hits.size()));
-    var ranking = ranker.rank(input.query(), shortlist.stream().filter(h -> h.tier == 3)
+    var ranking = ranker.rank(input.query(), shortlist.stream().filter(h -> h.tier == Tier.DESCRIPTION)
         .map(h -> new Candidate(h.key, h.text)).toList());
     var order = priority.thenComparingDouble(h -> -ranking.scores().getOrDefault(h.key, 0.0))
         .thenComparing(lexical).thenComparing(tie);
     return new Response(ranking.status(), List.copyOf(identifiers), brand, category,
         shortlist.stream().sorted(order).map(Hit::result).toList());
+  }
+
+  private static String compact(String code) {
+    return code.replace("-", "").replace(" ", "");
   }
 
   private static PartCategory infer(String query) {

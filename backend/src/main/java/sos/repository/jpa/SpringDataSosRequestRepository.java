@@ -35,8 +35,10 @@ interface SpringDataSosRequestRepository extends JpaRepository<SosRequestEntity,
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
-      "UPDATE SosRequestEntity r SET r.acceptedSeller = :acceptedSeller, r.status = 'ACCEPTED' "
+      "UPDATE SosRequestEntity r SET r.acceptedSeller = :acceptedSeller, r.status = 'ACCEPTED', "
+          + "r.deliveryStartedAt = :deliveryStart "
           + "WHERE r.id = :requestId AND r.acceptedSeller IS NULL")
   int claimOpenRequest(
-      @Param("requestId") int requestId, @Param("acceptedSeller") SellerEntity acceptedSeller);
+      @Param("requestId") int requestId, @Param("acceptedSeller") SellerEntity acceptedSeller,
+      @Param("deliveryStart") Instant deliveryStart);
 }

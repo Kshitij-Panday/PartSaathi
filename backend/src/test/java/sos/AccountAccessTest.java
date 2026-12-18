@@ -36,10 +36,35 @@ class AccountAccessTest {
   }
 
   MockHttpSession register(String name, String role) throws Exception {
-    return (MockHttpSession) call(null, post("/auth/register"), Map.of("username", name,
+    return (MockHttpSession) call(null, post(role.equals("technician")
+        ? "/auth/technician-invitations/redeem" : "/auth/register"), Map.of("username", name,
         "password", PASSWORD, "role", role, "invitation", "invitation-for-test-only-123"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.passwordHash").doesNotExist())
         .andReturn().getRequest().getSession();
+  }
+
+  @Test void oneAccountTwoWorkspacesAndNoPublicTechnicianElevation() throws Exception {
+    var credentials = Map.of("username", "dualshop", "password", PASSWORD);
+    var result = call(null, post("/auth/register"), credentials)
+        .andExpect(status().isOk()).andExpect(jsonPath("$.workspaces[0]").value("buyer"))
+        .andExpect(jsonPath("$.workspaces[1]").value("supplier")).andReturn();
+    var session = (MockHttpSession) result.getRequest().getSession();
+    int id = ok(call(session, get("/auth/me"), null)).get("sellerId").asInt();
+    call(session, get("/inventory/seller/" + id).header("X-Workspace", "supplier"), null)
+        .andExpect(status().isOk());
+    call(session, get("/sos/history").header("X-Workspace", "buyer"), null).andExpect(status().isOk());
+    call(session, get("/inventory/seller/1").header("X-Workspace", "supplier"), null)
+        .andExpect(status().isForbidden());
+    call(session, get("/auth/me").header("X-Workspace", "technician"), null)
+        .andExpect(status().isForbidden());
+    call(null, post("/auth/register"), Map.of("username","rejecttech","password",PASSWORD,
+        "role","technician","invitation","invitation-for-test-only-123")).andExpect(status().isForbidden());
+    call(null, post("/auth/technician-invitations/redeem"), credentials).andExpect(status().isForbidden());
+    var tech = register("invitedtech","technician");
+    call(tech, get("/sos/history").header("X-Workspace", "buyer"), null).andExpect(status().isForbidden());
+    call(tech, get("/sos/inbox").header("X-Workspace", "supplier"), null).andExpect(status().isForbidden());
+    call(session, post("/auth/login"), credentials).andExpect(status().isOk());
+    assertTrue(session.isInvalid());
   }
 
   @Test void sessionLifecycle() throws Exception {
@@ -78,7 +103,16 @@ class AccountAccessTest {
     call(supplier,post("/sos/"+sos+"/reply"),quote).andExpect(status().isOk())
         .andExpect(jsonPath("$.offers.length()").value(1));
     call(supplier,post("/sos/"+sos+"/accept/"+seller),null).andExpect(status().isForbidden());
+    String delivery = "/api/deliveries/order/" + sos;
+    call(buyer,get(delivery),null).andExpect(status().isNoContent());
     ok(call(buyer,post("/sos/"+sos+"/accept/"+seller),null));
+    call(buyer,get(delivery),null).andExpect(status().isOk()).andExpect(jsonPath("$.simulated").value(true));
+    call(supplier,get(delivery),null).andExpect(status().isOk());
+    call(other,get(delivery),null).andExpect(status().isForbidden());
+    call(other,get(delivery).header("X-Workspace","buyer"),null).andExpect(status().isForbidden());
+    call(null,get(delivery),null).andExpect(status().isUnauthorized());
+    call(supplier,patch(delivery),Map.of("status","DELIVERED")).andExpect(status().isMethodNotAllowed());
+    call(buyer,post("/sos/"+sos+"/accept/"+seller),null).andExpect(status().isConflict());
     call(supplier,get("/inventory/"+id),null).andExpect(jsonPath("$.quantity").value(2));
   }
 

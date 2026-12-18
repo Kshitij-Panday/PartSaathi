@@ -72,7 +72,7 @@ class RequestValidationTest {
     int match = alternatives.get("matches").get(0).get("matchId").asInt();
     String url = "/sos/" + id + "/matches/" + match + "/decision";
     current = actor("buyer", 3);
-    var tech = send(post("/auth/register"), Map.of("username", "technician",
+    var tech = send(post("/auth/technician-invitations/redeem"), Map.of("username", "technician",
         "password", "test password only", "role", "technician", "invitation", "only-for-validation-tests"))
         .andExpect(status().isOk()).andReturn().getRequest().getSession();
     current = actor("buyer", 3);

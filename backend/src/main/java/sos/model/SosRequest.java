@@ -1,5 +1,6 @@
 package sos.model;
 
+import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,11 @@ public class SosRequest {
   private final long startTimeMillis;
   private Integer acceptedSellerId;
   private final List<Match> queue;
+  private final Instant deliveryStartedAt;
+
+  public Instant getDeliveryStartedAt() {
+    return deliveryStartedAt;
+  }
 
   public SosRequest(String part, int buyerId, long startTimeMillis, List<Match> queue) {
     this(null, null, part, buyerId, startTimeMillis, null, queue);
@@ -41,6 +47,12 @@ public class SosRequest {
       long startTimeMillis,
       Integer acceptedSellerId,
       List<Match> queue) {
+    this(id, publicRef, part, buyerId, startTimeMillis, acceptedSellerId, queue, null);
+  }
+
+  public SosRequest(Integer id, String publicRef, String part, int buyerId, long startTimeMillis,
+      Integer acceptedSellerId, List<Match> queue, Instant deliveryStartedAt) {
+    this.deliveryStartedAt = deliveryStartedAt;
     this.id = id;
     this.publicRef = normalizePublicRef(publicRef);
     this.part = part;

@@ -44,6 +44,13 @@ public class SosRequestEntity {
   @JoinColumn(name = "accepted_seller_id")
   private SellerEntity acceptedSeller;
 
+  @Column(name = "delivery_started_at")
+  private Instant deliveryStartedAt;
+
+  public Instant getDeliveryStartedAt() {
+    return deliveryStartedAt;
+  }
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 

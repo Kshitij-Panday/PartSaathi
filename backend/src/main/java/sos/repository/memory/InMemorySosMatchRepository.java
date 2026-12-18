@@ -125,7 +125,8 @@ public class InMemorySosMatchRepository implements SosMatchRepository {
             req.getBuyerId(),
             req.getStartTimeMillis(),
             match.sellerId(),
-            queue));
+            queue,
+            "repair".equals(match.route()) ? null : Instant.now()));
     return true;
   }
 }

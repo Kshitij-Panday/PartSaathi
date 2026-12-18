@@ -9,6 +9,7 @@ import StatusBadge from "../components/common/StatusBadge.jsx";
 import AlternativeComparison from "../components/inventory/AlternativeComparison.jsx";
 import OfferList from "../components/sos/OfferList.jsx";
 import RequestTimeline from "../components/sos/RequestTimeline.jsx";
+import DeliveryTracking from "../components/delivery/DeliveryTracking.jsx";
 import SosRequestCard from "../components/sos/SosRequestCard.jsx";
 import { Assignment } from "../auth/Account.jsx";
 import { indexAlternativesBySeller, resolveOfferRouteDisplay } from "../utils/routeLabel.js";
@@ -162,6 +163,7 @@ export default function ActiveRequest({
         />
       ) : (
         <>
+          {isClosed && <DeliveryTracking key={activeRequest.id} orderId={activeRequest.id} />}
           <SosRequestCard request={activeRequest} alternatives={sosAlternatives} />
           <RequestTimeline request={activeRequest} />
           <OfferList

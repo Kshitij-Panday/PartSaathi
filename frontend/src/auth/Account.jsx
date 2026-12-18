@@ -16,15 +16,29 @@ const pages = {
 export default function AccountGate({ children }) {
   const [user, setUser] = useState(undefined);
   const [register, setRegister] = useState(false);
-  const [role, setRole] = useState("buyer");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   function changeUser(next) {
-    setAccount(next?.username);
+    if (next) {
+      let saved;
+      try { saved = sessionStorage.getItem("workspace:" + next.username); }
+      catch { /* Storage is optional. */ }
+      if (next.workspaces?.includes(saved)) next = { ...next, role: saved };
+    }
+    setAccount(next?.username, next?.role);
     setUser(next);
     setRegister(false);
-    setRole("buyer");
+    setError("");
+  }
+
+  function switchWorkspace(role) {
+    if (!user.workspaces?.includes(role) || role === user.role) return;
+    try { sessionStorage.setItem("workspace:" + user.username, role); }
+    catch { /* The current tab can still switch without persistence. */ }
+    window.location.hash = pages[role][0];
+    setAccount(user.username, role);
+    setUser({ ...user, role });
     setError("");
   }
 
@@ -72,7 +86,7 @@ export default function AccountGate({ children }) {
 
   if (user === undefined) return <main className="account-screen">Checking your session…</main>;
   if (user) return (
-    <Account.Provider value={{ ...user, pages: pages[user.role], logout, error }}>
+    <Account.Provider key={user.role} value={{ ...user, switchWorkspace, pages: pages[user.role], logout, error }}>
       {children}
     </Account.Provider>
   );
@@ -82,16 +96,7 @@ export default function AccountGate({ children }) {
         <strong className="account-brand">PartSaathi</strong>
         <h1>{register ? "Create your account" : "Sign in"}</h1>
         <p className="card-subtitle">Find spare parts, respond to requests and review substitutes.</p>
-        {register && <label>Workspace
-          <select className="select" name="role" value={role} onChange={e => setRole(e.target.value)}>
-            <option value="buyer">Buyer</option>
-            <option value="supplier">Supplier</option>
-            <option value="technician">Technician · invitation required</option>
-          </select>
-        </label>}
-        {register && role === "technician" && <label>Technician invitation
-          <input className="input" required name="invitation" type="password" autoComplete="off" />
-        </label>}
+        {register && <p className="field-hint">Buy and supply parts with one account. Switch workspaces anytime.</p>}
         <label>Username
           <input required className="input" name="username" autoComplete="username" minLength={3} maxLength={32} />
         </label>

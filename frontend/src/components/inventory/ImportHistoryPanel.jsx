@@ -40,7 +40,7 @@ export default function ImportHistoryPanel({
           <h2 className="card-title">Import History &amp; Traceability</h2>
           <p className="card-subtitle">
             {IS_JUDGE_MODE
-              ? "Review previous CSV and Excel import batches and inspect row-level outcomes."
+              ? "Review spreadsheet and paper register batches and inspect row-level outcomes."
               : `Audit trail from GET /inventory/import/seller/${sellerId}`}
           </p>
         </div>

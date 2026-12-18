@@ -25,7 +25,29 @@ public class InMemoryInventoryRepository implements InventoryRepository {
   private final Map<Integer, InventoryItem> items = new ConcurrentHashMap<>();
   private final AtomicInteger nextId = new AtomicInteger(1);
 
+  private final SellerRepository sellers;
+
+  @Override
+  public List<SearchStock> searchStock(Collection<String> exact, Collection<String> alternatives,
+      String category, String brand, String term, int limit) {
+    return findAllActiveAvailable().stream()
+        .filter(i -> brand.isEmpty() || brand.equalsIgnoreCase(i.manufacturer()))
+        .filter(i -> exact.contains(i.normalizedPartNumber()) || alternatives.contains(i.normalizedPartNumber())
+            || category.isEmpty() || i.category() == PartCategory.OTHER || category.equals(i.category().name()))
+        .sorted(java.util.Comparator.comparingInt((InventoryItem i) -> {
+          if (exact.contains(i.normalizedPartNumber())) return 0;
+          if (alternatives.contains(i.normalizedPartNumber())) return 1;
+          if (i.normalizedPartNumber().contains(term) || i.description() != null
+              && i.description().toUpperCase(java.util.Locale.ROOT).contains(term)) return 2;
+          return 3;
+        }).thenComparing(InventoryItem::id))
+        .limit(limit)
+        .map(i -> new SearchStock(i, sellers.findById(i.sellerId()).orElseThrow()))
+        .toList();
+  }
+
   public InMemoryInventoryRepository(SellerRepository sellerRepository) {
+    this.sellers = sellerRepository;
     Instant now = Instant.now();
     sellerRepository
         .findAll()

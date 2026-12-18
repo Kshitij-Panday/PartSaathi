@@ -119,7 +119,8 @@ public class PartNumberExtractor {
     String[] tokens = normalized.split(" ");
     List<String> out = new ArrayList<>(tokens.length);
     for (String token : tokens) {
-      if (token.length() <= MAX_CANDIDATE_LENGTH) {
+      if (token.length() <= MAX_CANDIDATE_LENGTH
+          || config.getHyphenatedOrSlashedCodePattern().matcher(token).matches()) {
         out.add(token);
         continue;
       }
@@ -142,7 +143,9 @@ public class PartNumberExtractor {
     Matcher m = pattern.matcher(normalized);
     while (m.find()) {
       String token = m.group();
-      if (token.length() > MAX_CANDIDATE_LENGTH) {
+      // Inventory allows 80 characters. Never substitute an inner fragment of a longer code.
+      if (token.length() > (pattern == config.getHyphenatedOrSlashedCodePattern() ? 80 : MAX_CANDIDATE_LENGTH)
+          || isAdjacentToHyphenOrSlash(normalized, m.start(), m.end())) {
         continue;
       }
       if (filterUnits && (isUnitOrSpecToken(token) || isPrecededByDecimal(normalized, m.start()))) {

@@ -1,6 +1,7 @@
 package sos.controller;
 
 import sos.auth.Access;
+import sos.service.search.PartSearchService;
 
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -28,14 +29,16 @@ import sos.service.InventoryService;
 @RequestMapping("/inventory")
 public class InventoryController {
   private final Access access;
+  private final PartSearchService partSearch;
 
   private final InventoryService inventoryService;
   private final AlternativeDiscoveryService alternativeDiscoveryService;
 
-  public InventoryController(Access access,
+  public InventoryController(Access access, PartSearchService partSearch,
       InventoryService inventoryService,
       AlternativeDiscoveryService alternativeDiscoveryService) {
     this.access = access;
+    this.partSearch = partSearch;
     this.inventoryService = inventoryService;
     this.alternativeDiscoveryService = alternativeDiscoveryService;
   }
@@ -53,6 +56,11 @@ public class InventoryController {
       @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
     access.identity("supplier", sellerId);
     return inventoryService.getSellerInventory(sellerId, includeInactive);
+  }
+
+  @PostMapping("/search")
+  public PartSearchService.Response search(@RequestBody PartSearchService.Query request) {
+    return partSearch.search(request);
   }
 
   @GetMapping("/search")

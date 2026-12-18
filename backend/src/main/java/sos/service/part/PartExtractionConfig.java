@@ -27,7 +27,7 @@ public class PartExtractionConfig {
         defaultNonPartContextWords(),
         defaultUnitSuffixes(),
         Pattern.compile("\\b([A-Z]{1,3})-?(\\d{2,4})\\s+(?:V-?)?BELT\\b"),
-        Pattern.compile("\\b(?=[A-Z0-9/-]*[A-Z])(?=[A-Z0-9/-]*\\d)[A-Z0-9]{2,}(?:[-/][A-Z0-9]{1,8})+\\b"),
+        Pattern.compile("\\b(?=[A-Z0-9/-]*[A-Z])(?=[A-Z0-9/-]*\\d)(?:[A-Z0-9]{2,}(?:[-/][A-Z0-9]+)+|[A-Z](?:[-/][A-Z0-9]+){2,})\\b"),
         Pattern.compile("\\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\\d)[A-Z0-9]{4,20}\\b"),
         Pattern.compile("\\b(\\d{4,5})\\s+([A-Z0-9]{1,5})\\b"),
         Pattern.compile("\\b(\\d{4,5})\\b"));

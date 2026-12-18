@@ -13,6 +13,15 @@ class PartNumberExtractorTest {
   private final PartNumberExtractor extractor = new PartNumberExtractor();
 
   @Test
+  void preservesLongCodesAndManufacturerContext() {
+    var r = extractor.extract("Need Siemens ATG-SMOKE-08EA4BB0-001 and 3RG4012");
+    assertEquals(List.of("ATG-SMOKE-08EA4BB0-001", "3RG4012"), r.candidates());
+    assertEquals("SIEMENS", r.manufacturer());
+    assertEquals("A-1234567890-42", extractor.extract("A-1234567890-42").primaryPart());
+    assertTrue(extractor.extract("Find a sealed bearing for industrial motor").candidates().isEmpty());
+  }
+
+  @Test
   void extractsStandardBearingNumbersWithManufacturer() {
     PartExtractionResult skf = extractor.extract("SKF 6205");
     assertEquals("6205", skf.primaryPart());

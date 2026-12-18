@@ -42,6 +42,21 @@ interface SpringDataInventoryRepository extends JpaRepository<InventoryItemEntit
   List<InventoryItemEntity> findByActiveTrueAndQuantityGreaterThanOrderBySellerKmAscIdAsc(
       int minQuantity);
 
+  @EntityGraph(attributePaths = "seller")
+  @Query("""
+      select i from InventoryItemEntity i where i.active = true and i.quantity > 0
+      and (:brand = '' or upper(i.manufacturer) = :brand)
+      and (i.normalizedPartNumber in :exact or i.normalizedPartNumber in :alternatives
+           or :category = '' or i.category = :category or i.category = 'OTHER')
+      order by case when i.normalizedPartNumber in :exact then 0
+                    when i.normalizedPartNumber in :alternatives then 1
+                    when locate(:term, i.normalizedPartNumber) > 0
+                      or locate(:term, upper(i.description)) > 0 then 2 else 3 end,
+               i.seller.km, i.id
+      """)
+  List<InventoryItemEntity> searchStock(Collection<String> exact, Collection<String> alternatives,
+      String category, String brand, String term, org.springframework.data.domain.Pageable page);
+
   List<InventoryItemEntity> findByNormalizedPartNumberIsNull();
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)

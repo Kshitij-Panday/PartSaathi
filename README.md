@@ -246,7 +246,7 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=memory"
 Backend starts at `http://localhost:8080`.
 
 #### Schema Management Note
-- Local development and initial deployment use `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` (non-destructive; never `create` or `create-drop`).
+- Local development defaults to `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}`. The Render profile requires an initialized database and validates it on startup.
 - `ddl-auto=update` is **not** a replacement for versioned database migrations (e.g., Flyway or Liquibase) for long-term schema evolution.
 - Set `SPRING_JPA_DDL_AUTO=validate` in production **only after** the production schema has been initialized.
 
@@ -281,7 +281,7 @@ npm run build
 | `SPRING_DATASOURCE_PASSWORD` | Backend | `change_me_local` | Database password (`application.properties`) |
 | `SPRING_JPA_DDL_AUTO` | Backend | `update` | Hibernate schema mode (`update` for dev/initial setup; `validate` after prod schema init) |
 | `PORT` | Backend | `8080` | HTTP server port (`application.properties`) |
-| `FRONTEND_URL` | Backend | `http://localhost:5173` | Allowed CORS origin in `WebConfig.java` (set to Vercel URL without trailing slash in production) |
+| `FRONTEND_URL` | Backend | `http://localhost:5173` | Allowed CORS origin in `WebConfig.java` (use the exact HTTPS frontend origin without a trailing slash on Render) |
 | `VITE_API` | Frontend | `http://localhost:8080` (dev) / required in `judge` mode | Base URL for backend API requests in `apiClient.js` (public build-time variable; never displayed in Judge Mode or shipped with hardcoded `localhost` when `VITE_APP_MODE=judge`) |
 | `VITE_APP_MODE` | Frontend | `development` | Set to `judge` for presentation mode (hides API Testing, backend URLs, diagnostic badges, and dev banners) |
 
@@ -299,6 +299,8 @@ npm run build
 ---
 
 ## Deployment Considerations
+
+For the public demo, follow the [Render Free and Neon deployment guide](docs/render-deployment.md). Prepare an empty demo database or restore a reviewed backup before starting the API with `SPRING_PROFILES_ACTIVE=render`.
 
 - **Database Schema & Migrations:** `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` is convenient for hackathon iteration and initial PostgreSQL schema creation, but **is not a substitute for versioned migrations** (Flyway/Liquibase) once production tables contain live customer data. Switch to `SPRING_JPA_DDL_AUTO=validate` after production schema initialization.
 - **Authentication & Access Control:** Supplier inventory selection (`InventoryPage`), seller replies (`SellerConsole`), and technician alternative decisions (`POST /sos/{id}/matches/{matchId}/decision`) are **demonstration workflows** until real supplier/technician authentication and authorization are implemented. Response masking (`"Seller <id>"`) protects UI display privacy and does not replace server-side auth.

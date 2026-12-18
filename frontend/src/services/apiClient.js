@@ -1,6 +1,6 @@
 import { IS_JUDGE_MODE } from "../config/appMode.js";
 
-const DEFAULT_API_BASE = import.meta.env.VITE_APP_MODE === "judge" ? "" : "http://localhost:8080";
+const DEFAULT_API_BASE = import.meta.env.DEV && !IS_JUDGE_MODE ? "http://localhost:8080" : "";
 export const API_BASE_URL = (import.meta.env.VITE_API || DEFAULT_API_BASE).replace(/\/+$/, "");
 
 let account;

@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,12 +26,20 @@ class AccountStore {
   private final List<Review> reviews = new ArrayList<>();
 
   AccountStore(SellerRepository sellers, ObjectProvider<JdbcTemplate> jdbc,
-      ObjectProvider<TransactionTemplate> tx) {
+      ObjectProvider<TransactionTemplate> tx,
+      @Value("${partsaathi.initialize-tables:true}") boolean initializeTables) {
     this.sellers = sellers;
     db = jdbc.getIfAvailable();
     transactions = tx.getIfAvailable();
     if (db != null) {
       Objects.requireNonNull(transactions);
+      if (!initializeTables) {
+        // These JDBC-only tables are outside Hibernate's schema validation.
+        db.execute("select username, role, seller_id, password_hash from auth_accounts where false");
+        db.execute("select request_id, technician, assigned_by, expires_at from auth_assignments where false");
+        db.execute("select request_id, match_id, technician, decision, decided_at from auth_reviews where false");
+        return;
+      }
       db.execute("""
           create table if not exists auth_accounts (
             username varchar(32) primary key, role varchar(16) not null,

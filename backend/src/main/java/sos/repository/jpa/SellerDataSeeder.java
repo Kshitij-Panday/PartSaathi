@@ -21,7 +21,7 @@ import sos.repository.jpa.entity.SpecDifference;
  * quantities/prices are never overwritten on restart.
  */
 @Component
-@Profile("!memory")
+@Profile("!memory & !render")
 public class SellerDataSeeder implements ApplicationRunner {
 
   private record SeedPart(

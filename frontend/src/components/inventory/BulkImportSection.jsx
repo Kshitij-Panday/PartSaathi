@@ -17,6 +17,7 @@ import {
   downloadSampleInventoryTemplate,
 } from "../../utils/csvExport.js";
 import ImportColumnMapper from "./ImportColumnMapper.jsx";
+import PaperRegisterOcrSection from "./PaperRegisterOcrSection.jsx";
 import ImportPreviewTable, { isRowSelectable } from "./ImportPreviewTable.jsx";
 
 function formatBytes(bytes) {
@@ -45,6 +46,7 @@ export default function BulkImportSection({
   onHistoryChanged,
 }) {
   const fileInputRef = useRef(null);
+  const [paper, setPaper] = useState(false);
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [dragOver, setDragOver] = useState(false);
@@ -363,6 +365,7 @@ export default function BulkImportSection({
   }
 
   function handleResetStage() {
+    setPaper(false);
     setBatch(null);
     setCommitResult(null);
     setSelectedFile(null);
@@ -385,7 +388,7 @@ export default function BulkImportSection({
     <section className="card stack">
       <div className="row-between">
         <div>
-          <h2 className="card-title">Bulk Inventory Import (CSV / Excel)</h2>
+          <h2 className="card-title">Bulk Inventory Import</h2>
           <p className="card-subtitle">
             {IS_JUDGE_MODE
               ? `Upload factory stock sheets for ${sellerLabel}. All rows are validated and previewed before stock updates.`
@@ -404,8 +407,17 @@ export default function BulkImportSection({
         </div>
       </div>
 
-      {/* Dropzone & Supported Columns */}
-      {!batch && (
+      {!batch && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        {["CSV / Excel", "Paper Register OCR"].map((label, index) =>
+          <Button key={label} aria-pressed={paper === Boolean(index)} disabled={uploading}
+            variant={paper === Boolean(index) ? "primary" : "secondary"}
+            onClick={() => { setPaper(Boolean(index)); setError(""); setSelectedFile(null); }}>
+            {label}
+          </Button>)}
+      </div>}
+      {!batch && paper && <PaperRegisterOcrSection key={sellerId}
+        uploading={uploading} onPreview={handleFilePicked}/>}
+      {!batch && !paper && (
         <div className="stack">
           <div
             className={`import-dropzone ${dragOver ? "drag-over" : ""}`}

@@ -1,5 +1,23 @@
 import StatusBadge from "../common/StatusBadge.jsx";
 
+function RegisterSource({ value }) {
+  if (!value) return null;
+  let evidence;
+  try { evidence = JSON.parse(value); } catch { return null; }
+  if (!Array.isArray(evidence?.cells) || typeof evidence.name !== "string" ||
+      typeof evidence.engine !== "string" || !Array.isArray(evidence.columns)) return null;
+  return <details className="register-evidence">
+    <summary>Register source</summary>
+    <p>{evidence.name} · Line {Number(evidence.line)} · {evidence.engine}</p>
+    {evidence.cells.map((cell, i) => <p key={i}>
+      {String(evidence.columns[i]?.name)} · {String(cell?.original || "blank")}
+      {Number.isFinite(cell?.score) && " (" + Math.round(cell.score * 100) + "%)"}
+      {cell?.value !== cell?.original && " → " + String(cell?.value || "blank")}
+    </p>)}
+    <small>SHA-256 {String(evidence.sha256)}</small>
+  </details>;
+}
+
 const STATUS_BADGE_MAP = {
   VALID_NEW: { variant: "yes", label: "VALID_NEW" },
   CONFLICT_EXISTING_ACTIVE: { variant: "demo", label: "CONFLICT_EXISTING_ACTIVE" },
@@ -117,6 +135,7 @@ export default function ImportPreviewTable({
                     <strong className="mono">
                       {row.normalizedPartNumber || row.rawPartNumber || "—"}
                     </strong>
+                      <RegisterSource value={row.rawRowData?.["OCR Evidence"]}/>
                     {row.rawPartNumber &&
                       row.normalizedPartNumber &&
                       row.rawPartNumber !== row.normalizedPartNumber && (

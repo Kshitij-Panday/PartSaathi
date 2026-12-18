@@ -1,0 +1,24 @@
+.register, .register-review { min-width: 0; max-width: 100%; }
+.register .row { gap: 10px; flex-wrap: wrap; }
+.register input[type=file] { max-width: 100%; font: inherit; }
+.register-image { background: var(--primary-50); padding: 12px; text-align: center; border-radius: 10px; }
+.register-image > div { display: inline-block; position: relative; max-width: 100%; overflow: hidden; vertical-align: middle; }
+.register-image canvas { display: block; max-width: 100%; max-height: 410px; }
+.register-image .crop-ready { touch-action: none; cursor: crosshair; }
+.register-image span { position: absolute; outline: 2px solid var(--primary-600); box-shadow: 0 0 0 5000px #10274766; pointer-events: none; }
+.register-review { border: none; padding: 0; margin: 0; }
+.register-review legend { font-weight: 700; margin-bottom: 8px; }
+.register [role=alert], .register-review small { color: #934b06; }
+.register-scroll { max-width: 100%; max-height: 470px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 10px; }
+.register-scroll table { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; }
+.register-scroll :is(th,td) { min-width: 155px; max-width: 230px; padding: 10px; vertical-align: top; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.register-scroll th { background: var(--primary-50); position: sticky; top: 0; z-index: 1; }
+.register-scroll .select { display: block; margin-top: 5px; width: 100%; }
+.register-scroll .input { padding: 7px; width: 100%; }
+.register-scroll small { display: block; margin-top: 5px; font-size: 12px; }
+.register-scroll td:not(:first-child,.uncertain) small { color: var(--text-muted); }
+.register-scroll .uncertain { background: #fff6de; }
+.register-scroll td:first-child { min-width: 124px; }
+.register-scroll input[type=checkbox] { accent-color: var(--primary-600); }
+.register-evidence { font-size: 12px; max-width: 260px; overflow-wrap: anywhere; white-space: normal; }
+.register-evidence summary { cursor: pointer; color: var(--primary-700); }

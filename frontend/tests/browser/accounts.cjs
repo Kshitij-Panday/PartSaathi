@@ -52,6 +52,50 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     console.log("Authenticated CSV preview, commit, history and stock verified");
     const tech = await account("technician");
     const buyer = await account("buyer");
+    async function search(query) {
+      await buyer.locator("#inventory-search-part").fill(query);
+      const response = buyer.waitForResponse(r => r.url().endsWith("/inventory/search")
+        && r.request().method() === "POST");
+      await buyer.getByRole("button", {name:/Search Exact/}).click();
+      const r = await response;
+      assert.equal(r.status(), 200);
+      await buyer.getByText("Results for “" + query + "”", {exact:true}).waitFor();
+      return r.json();
+    }
+    if (process.env.RUN_HYBRID === "true") {
+      await supplier.locator("#inv-part-number").fill("6206-2RS");
+      await supplier.locator("#inv-category").selectOption("BEARING");
+      await supplier.locator("#inv-manufacturer").fill("SKF");
+      await supplier.locator("#inv-description").fill("Rubber sealed industrial motor bearing");
+      await supplier.locator("#inv-quantity").fill("5");
+      await button(supplier,"Add Inventory Item").click();
+      await supplier.locator("table").getByText("6206-2RS",{exact:true}).first().waitFor();
+      await button(buyer,"Part & Alternative Search").click();
+      const exact = await search("6205-2RS");
+      assert.equal(exact.results[0].classification,"EXACT");
+      assert(!exact.results.some(row => row.partNumber==="6206-2RS"));
+      const held = exact.results.find(row=>row.partNumber==="6205-ZZ");
+      assert.equal(held.classification,"POTENTIAL_FUNCTIONAL_ALTERNATIVE");
+      assert(held.approvalRequired);
+      await buyer.getByText("Technician Approval Required",{exact:true}).waitFor();
+      assert.equal(await button(buyer,"Raise SOS for 6205-ZZ").count(),0);
+      const compact = await search("62052RS");
+      assert(compact.results.length > 0 && compact.results.every(r =>
+        r.classification === "RELATED" && r.partNumber === "6205-2RS"));
+      assert.equal(await buyer.getByRole("button",{name:/Raise SOS for /}).count(),0);
+      const related = await search("rubber sealed industrial motor bearing");
+      assert.equal(related.semanticStatus,"RANKED");
+      assert(related.results.some(r => r.partNumber==="6206-2RS"));
+      assert(related.results.every(r => /^Seller \d+$/.test(r.sellerName)));
+      assert.equal(await buyer.getByRole("button",{name:/Raise SOS for /}).count(),0);
+      await buyer.getByLabel("Manufacturer filter").fill("SKF");
+      await buyer.getByLabel("Category filter").selectOption("BEARING");
+      const filtered = await search("sealed bearing");
+      assert.deepEqual(filtered.results.map(r=>r.partNumber),["6206-2RS"]);
+      await buyer.getByLabel("Category filter").selectOption("BELT");
+      assert.deepEqual((await search("SKF bearing")).results,[]);
+      console.log("PASS authenticated exact, semantic ranking, filters, exclusion and approval gate");
+    }
     await buyer.goto(origin + "/#new-sos");
     await buyer.locator("#sos-label-image-input").waitFor({ state: "attached" });
     await buyer.locator("#sos-part-input").fill("6205-2RS");
@@ -82,8 +126,10 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     await supplier.locator('button[type="submit"]').click();
     const item = await (await stocked).json();
     assert.equal(item.quantity, 3);
-    await buyer.goto(origin + "/#new-sos");
-    await buyer.locator("#sos-part-input").fill(part);
+    await button(buyer,"Part & Alternative Search").click();
+    assert.equal((await search(part)).results[0].quantity,3);
+    await button(buyer,"Raise SOS for " + part).click();
+    assert.equal(await buyer.locator("#sos-part-input").inputValue(),part);
     const order = buyer.waitForResponse(r => r.url().endsWith("/sos") && r.request().method() === "POST");
     await buyer.locator('button[type="submit"]').click();
     const request = await (await order).json();

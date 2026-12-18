@@ -249,6 +249,12 @@ class InventoryImportControllerAndServiceTest {
     InventoryRepository failingRepo =
         new InventoryRepository() {
           @Override
+          public List<SearchStock> searchStock(java.util.Collection<String> exact,
+              java.util.Collection<String> alternatives, String category, String brand, String term, int limit) {
+            return inventoryRepository.searchStock(exact, alternatives, category, brand, term, limit);
+          }
+
+          @Override
           public InventoryItem save(InventoryItem item) {
             return inventoryRepository.save(item);
           }

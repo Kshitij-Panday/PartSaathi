@@ -177,6 +177,20 @@ public class JpaInventoryRepository implements InventoryRepository {
   }
 
   @Override
+  public List<SearchStock> searchStock(Collection<String> exact, Collection<String> alternatives,
+      String category, String brand, String term, int limit) {
+    return inventoryRepository.searchStock(exact, alternatives, category, brand, term,
+            org.springframework.data.domain.PageRequest.of(0, limit)).stream()
+        .map(row -> {
+          var s = row.getSeller();
+          // Reuse credibility counters without loading each supplier's entire stock.
+          var seller = new sos.model.Seller(s.getId(), s.getName(), s.getKind(), s.getKm(),
+              s.getHelped(), s.getAsked(), s.getTaken());
+          return new SearchStock(toDomain(row), seller);
+        }).toList();
+  }
+
+  @Override
   public List<InventoryItem> findAllActiveAvailable() {
     return inventoryRepository
         .findByActiveTrueAndQuantityGreaterThanOrderBySellerKmAscIdAsc(0)

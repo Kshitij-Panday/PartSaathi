@@ -7,9 +7,8 @@ import AlternativeComparison from "../components/inventory/AlternativeComparison
 import InventorySearch from "../components/inventory/InventorySearch.jsx";
 import { IS_JUDGE_MODE } from "../config/appMode.js";
 import {
-  getInventoryAlternatives,
+  searchParts,
   getSosAlternatives,
-  searchInventory,
   submitTechnicianDecision,
 } from "../services/inventoryApi.js";
 
@@ -22,7 +21,7 @@ export default function InventorySearchPage({
 }) {
   const { role } = useAccount();
   const [searchedPart, setSearchedPart] = useState("");
-  const [exactResults, setExactResults] = useState([]);
+  const [search, setSearch] = useState(null);
   const [altResponse, setAltResponse] = useState(null);
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
@@ -43,7 +42,7 @@ export default function InventorySearchPage({
     }
   }, [activeRequest?.id, sosIdInput]);
 
-  async function handlePartSearch(partNumber) {
+  async function handlePartSearch(partNumber, manufacturer, category) {
     const trimmedPart = partNumber.trim();
     if (!trimmedPart) return;
     const requestId = ++searchRequestIdRef.current;
@@ -53,14 +52,23 @@ export default function InventorySearchPage({
     setError("");
     setFeedback("");
     try {
-      const [exactRes, altRes] = await Promise.all([
-        searchInventory(trimmedPart),
-        getInventoryAlternatives(trimmedPart),
-      ]);
+      const { data } = await searchParts(trimmedPart, manufacturer, category);
       if (requestId !== searchRequestIdRef.current) return;
       setSearchedPart(trimmedPart);
-      setExactResults(exactRes.data || []);
-      setAltResponse(altRes.data || null);
+      setSearch(data);
+      const alternatives = new Map();
+      for (const row of data.results.filter(item => item.evidence)) {
+        const partNumber = row.evidence.alternativePartNumber;
+        if (!alternatives.has(partNumber)) {
+          alternatives.set(partNumber, { ...row.evidence, partNumber,
+            approvalRequired: row.approvalRequired, availableInventory: [] });
+        }
+        alternatives.get(partNumber).availableInventory.push(row);
+      }
+      if (alternatives.size) setAltResponse({
+        requestedPart: data.results.find(item => item.evidence).evidence.requestedPartNumber,
+        alternatives: [...alternatives.values()],
+      });
       setHasSearched(true);
     } catch (err) {
       if (requestId !== searchRequestIdRef.current) return;
@@ -128,7 +136,7 @@ export default function InventorySearchPage({
 
       <InventorySearch
         initialQuery={searchedPart}
-        results={exactResults}
+        search={search}
         hasSearched={hasSearched}
         loading={loadingSearch}
         onSearch={handlePartSearch}

@@ -112,6 +112,14 @@ async function inventory(p) {
   const batch=await res.json();
   assert.equal(batch.rows[1].previewStatus,"DUPLICATE_IN_FILE");
   assert.equal(batch.rows[0].quantity,13);
+  async function importedStock(page) {
+    const response = await page.request.post(api+"/inventory/search", {
+      headers:{"X-PartSaathi":"1"}, data:{query:"6205-2RS",manufacturer:"SKF"}
+    });
+    assert.equal(response.status(),200);
+    return (await response.json()).results.filter(item=>item.sellerName==="Seller "+p.sid);
+  }
+  assert.deepEqual(await importedStock(other),[]);
   assert.equal((await inventory(p)).length,0);
   assert.equal(JSON.parse(batch.rows[0].rawRowData["OCR Evidence"]).cells[2].original,"12");
   const url=api+"/inventory/import/"+batch.batchId;
@@ -137,6 +145,7 @@ async function inventory(p) {
   await fresh.getByText("Register source",{exact:true}).first().click();
   await fresh.getByText(/12 .* 13/).first().waitFor();
   const second=await account(2,false);
+  assert.equal((await importedStock(second))[0].quantity,13);
   assert.deepEqual(await inventory(second),[]);
   assert.equal((await (await second.request.get(api+"/inventory/import/seller/"+second.sid)).json()).length,0);
   if (env.TEST_XLSX) {
@@ -159,6 +168,24 @@ async function inventory(p) {
   await second.locator("#inventory-search-part").fill(part);
   await second.getByRole("button",{name:/Search Exact/}).click();
   await second.getByText(part,{exact:true}).first().waitFor();
+  assert.equal(await second.locator("tbody tr td strong").last().textContent(),"6");
+  if (env.RUN_SEARCH_OCR) {
+    await second.getByText("Search from a label photo").click();
+    await second.locator("#sos-label-image-input").setInputFiles({
+      name:"label.png",mimeType:"image/png",buffer:await image(second)
+    });
+    await button(second,"Scan Label with PaddleOCR").click();
+    const text=second.locator("#ocr-extracted-text");
+    await text.waitFor({timeout:120000});
+    assert.ok((await text.inputValue()).length>0);
+    await text.fill("SKF 6205-2RS");
+    await button(second,"Use in search").click();
+    assert.equal(await second.locator("#inventory-search-part").inputValue(),"SKF 6205-2RS");
+    await second.getByRole("button",{name:/Search Exact/}).click();
+    await second.locator("tbody").getByText("6205-2RS",{exact:true}).first().waitFor();
+    await second.locator("tbody tr").filter({hasText:"SKF"}).filter({hasText:"13"}).first().waitFor();
+    console.log("PASS reviewed label OCR and confirmed paper stock search");
+  }
   await button(second,"Supplier Inventory Workspace").click();
   await button(second,"Deactivate").first().click();
   await button(second,"Deactivate Item").click();

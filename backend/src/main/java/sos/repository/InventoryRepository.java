@@ -29,6 +29,11 @@ public interface InventoryRepository {
 
   List<InventoryItem> findAllActiveAvailable();
 
+  record SearchStock(InventoryItem item, sos.model.Seller seller) {}
+
+  List<SearchStock> searchStock(Collection<String> exact, Collection<String> alternatives,
+      String category, String brand, String term, int limit);
+
   /**
    * Atomically decrements quantity by 1 if active, matches seller and normalized part, and
    * quantity >= 1.

@@ -4,8 +4,12 @@ const DEFAULT_API_BASE = import.meta.env.DEV && !IS_JUDGE_MODE ? "http://localho
 export const API_BASE_URL = (import.meta.env.VITE_API || DEFAULT_API_BASE).replace(/\/+$/, "");
 
 let account;
-export function setAccount(username) { account = username; }
-export function sessionKey() { return "partsaathi_active_sos_id:" + account; }
+let workspace;
+export function setAccount(username, role) {
+  account = username;
+  workspace = role;
+}
+export function sessionKey() { return "partsaathi_active_sos_id:" + account + ":" + workspace; }
 
 export class ApiError extends Error {
   constructor(message, { status = 0, payload = null, isNetworkError = false } = {}) {
@@ -25,7 +29,7 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     credentials: "include",
     headers: {
       "X-PartSaathi": "1",
-      ...(account ? { "X-Account": account } : {}),
+      ...(account ? { "X-Account": account, "X-Workspace": workspace } : {}),
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
     },
   };
@@ -35,6 +39,7 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
   }
 
   const requester = account;
+  const requestedWorkspace = workspace;
   let response;
   try {
     response = await fetch(url, options);
@@ -45,6 +50,9 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     throw new ApiError(msg, { status: 0, isNetworkError: true });
   }
 
+  if (requester !== account || requestedWorkspace !== workspace) {
+    throw new ApiError("Workspace changed.");
+  }
   if (response.status === 401 && requester && requester === account) {
     window.dispatchEvent(new Event("account-expired"));
   }

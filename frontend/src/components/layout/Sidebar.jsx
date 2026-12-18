@@ -32,7 +32,7 @@ export default function Sidebar({
   mobileOpen,
   onCloseMobile,
 }) {
-  const { username, role, pages, logout, error } = useAccount();
+  const { username, role, pages, logout, error, workspaces, switchWorkspace } = useAccount();
   const connLabel =
     apiConnected === true
       ? "API Verified"
@@ -70,6 +70,16 @@ export default function Sidebar({
         </div>
 
         <nav className="sidebar-nav">
+          {workspaces?.length > 1 && (
+            <div className="workspace-switch" role="group" aria-label="Workspace">
+              {workspaces.map(name => (
+                <button type="button" key={name} aria-pressed={name === role}
+                  onClick={() => { switchWorkspace(name); onCloseMobile(); }}>
+                  {name === "buyer" ? "Buyer" : "Supplier"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="nav-section-label">Operations</div>
           {BASE_NAV_ITEMS.filter(item => pages.includes(item.id)).map((item) => {
             const IconComp = item.icon;

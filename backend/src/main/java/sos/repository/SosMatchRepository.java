@@ -20,5 +20,5 @@ public interface SosMatchRepository {
   Match recordTechnicianDecision(
       int requestId, int matchId, String decision, String notes, Instant decidedAt);
 
-  boolean claimAndReserveForAcceptance(int requestId, Match match);
+  boolean claimAndReserveForAcceptance(int requestId, Match match) throws IllegalStateException;
 }

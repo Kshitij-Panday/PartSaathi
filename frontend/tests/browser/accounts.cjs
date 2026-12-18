@@ -17,13 +17,25 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
       if (r.status() >= 400 && !r.url().endsWith("/auth/me")) console.error(r.status(), r.url());
     });
     await p.goto(origin);
-    await button(p, "Create account").click();
-    await p.locator("select[name=role]").selectOption(role);
-    if (role === "technician") await p.locator("[name=invitation]").fill(process.env.TECHNICIAN_INVITE);
-    await p.locator("[name=username]").fill(role + suffix);
-    await p.locator("[name=password]").fill(password);
-    await button(p, "Register").click();
+    if (role === "technician") {
+      const api = process.env.DEMO_API || "http://127.0.0.1:18441";
+      assert.match(api, /^http:\/\/127\.0\.0\.1:\d+$/);
+      const res = await p.request.post(api + "/auth/technician-invitations/redeem", {
+        headers: { "X-PartSaathi": "1" }, maxRedirects: 0,
+        data: { username: role + suffix, password, invitation: process.env.TECHNICIAN_INVITE },
+      });
+      assert.equal(res.status(), 200);
+      await p.reload();
+    } else {
+      await button(p, "Create account").click();
+      assert.equal(await p.locator("[name=role],[name=invitation]").count(), 0);
+      await p.locator("[name=username]").fill(role + suffix);
+      await p.locator("[name=password]").fill(password);
+      await button(p, "Register").click();
+      if (role === "supplier") await button(p, "Supplier").click();
+    }
     await button(p, "Sign out").waitFor();
+    if (role === "technician") assert.equal(await button(p, "Supplier").count(), 0);
     console.log(role, "registered");
     return p;
   }
@@ -193,6 +205,14 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     const accepted = buyer.waitForResponse(r => r.url().includes("/accept/") && r.request().method() === "POST");
     await button(buyer.getByRole("dialog"), "Accept Offer").click();
     assert.equal((await (await accepted).json()).accepted, item.sellerId);
+    const tracking = p => p.getByRole("region", { name: "Simulated delivery" });
+    await tracking(buyer).waitFor();
+    await tracking(supplier).waitFor({ timeout: 12000 });
+    await buyer.reload();
+    await tracking(buyer).getByRole("img").waitFor();
+    await tracking(buyer).getByText("Delivered", { exact: true }).waitFor({ timeout: 70000 });
+    await tracking(supplier).getByText("Delivered", { exact: true }).waitFor();
+    console.log("Simulated delivery visible on both sides through completion");
     const refreshed = supplier.waitForResponse(r => r.url().includes("/inventory/seller/") && r.request().method() === "GET");
     await supplier.goto(origin + "/#inventory");
     assert.equal((await (await refreshed).json()).find(i => i.id === item.id).quantity, 2);

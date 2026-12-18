@@ -4,6 +4,8 @@ Use one Render Static Site, one Docker Free Web Service and one external Neon Fr
 
 **Fastest demo** — Use option A below, then deploy the API, deploy the site, and set the API's allowed origin to the final site URL. Only use synthetic accounts and stock for a public demo. Registration is available to visitors. Do not use the demo for real customer data.
 
+For an existing deployment at `911f8f0`, use the [pre-submission upgrade](pre-submission.md). Apply the additive migration to any pre-integration backup after restoring it and before starting the updated API.
+
 ## 1. Check costs and create the database
 
 - Choose a free Render workspace without a payment method. Keep auto-deploy off and use standard builds. Check the dashboard for remaining shared build minutes and bandwidth before deploying. Overage can be billable with a payment method. Stop if asked for a paid plan or add-on. [Render Free limits](https://render.com/docs/free) include 750 web-service hours per workspace per month, shared across free services.
@@ -160,7 +162,7 @@ Set these under **Environment** before the first deploy. Use the actual assigned
 | `FRONTEND_URL` | Single exact HTTPS site origin, no slash, path, wildcard or list |
 | `WHATSAPP_ENABLED` | `false`. Leave all WhatsApp credentials unset |
 | `HYBRID_SEARCH_ENABLED` | `false`. Leave the AI endpoint unset |
-| `TECHNICIAN_INVITE` | Optional private random value of at least 24 characters for technician registration. Leave unset to disable new technician sign-ups |
+| `TECHNICIAN_INVITE` | Optional private random value of at least 24 characters for separate technician invitation redemption. Leave unset to disable redemption |
 
 Do not set schema overrides, `JAVA_TOOL_OPTIONS` or `PORT`. The container uses Render's assigned `PORT` on `0.0.0.0` and falls back to `8080` locally. The profile sets [pgJDBC](https://jdbc.postgresql.org/documentation/ssl/) `sslmode=verify-full` with JVM trust roots and rejects URL options that could override it. Use the direct Neon hostname and keep credentials in separate environment variables. Hikari permits three connections and can idle down to zero.
 

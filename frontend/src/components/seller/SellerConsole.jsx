@@ -7,6 +7,8 @@ import ErrorMessage from "../common/ErrorMessage.jsx";
 import { RefreshIcon, StoreIcon } from "../common/Icons.jsx";
 import LoadingSpinner from "../common/LoadingSpinner.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
+import { useAccount } from "../../auth/Account.jsx";
+import DeliveryTracking from "../delivery/DeliveryTracking.jsx";
 import SellerReplyCard from "./SellerReplyCard.jsx";
 
 export default function SellerConsole({
@@ -20,6 +22,7 @@ export default function SellerConsole({
   onLoadRequest,
   onSubmitReply,
 }) {
+  const { sellerId } = useAccount();
   const [requestIdInput, setRequestIdInput] = useState(
     activeRequest?.id ? String(activeRequest.id) : ""
   );
@@ -208,6 +211,9 @@ export default function SellerConsole({
             </div>
           </section>
 
+          {loadedRequest.accepted === sellerId && (
+            <DeliveryTracking key={loadedRequest.id} orderId={loadedRequest.id} />
+          )}
           <SellerReplyCard
             requestId={loadedRequest.id}
             offers={loadedRequest.offers}

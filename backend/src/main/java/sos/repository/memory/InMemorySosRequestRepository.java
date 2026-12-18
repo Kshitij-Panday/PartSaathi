@@ -57,7 +57,8 @@ public class InMemorySosRequestRepository implements SosRequestRepository {
             request.getBuyerId(),
             request.getStartTimeMillis(),
             request.getAcceptedSellerId(),
-            assignedQueue);
+            assignedQueue,
+            request.getDeliveryStartedAt());
     requests.put(stored.getId(), stored);
     return stored;
   }

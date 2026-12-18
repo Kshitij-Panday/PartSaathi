@@ -44,11 +44,12 @@ async function account(n, register=true) {
   await p.goto(origin);
   if (register) {
     await button(p,"Create account").click();
-    await p.locator("select[name=role]").selectOption("supplier");
+    assert.equal(await p.locator("[name=role]").count(),0);
   }
   await p.locator("[name=username]").fill("ocr"+run+n);
   await p.locator("[name=password]").fill(password);
   await button(p,register?"Register":"Sign in").click();
+  await button(p,"Supplier").click();
   await p.locator("#inv-part-number").waitFor();
   p.sid = (await (await p.request.get(api+"/auth/me")).json()).sellerId;
   return p;
@@ -67,7 +68,7 @@ async function image(p) {
   }),"base64");
 }
 async function inventory(p) {
-  const res = await p.request.get(api+"/inventory/seller/"+p.sid);
+  const res = await p.request.get(api+"/inventory/seller/"+p.sid,{headers:{"X-Workspace":"supplier"}});
   assert.equal(res.status(),200);
   return res.json();
 }
@@ -147,7 +148,7 @@ async function inventory(p) {
   const second=await account(2,false);
   assert.equal((await importedStock(second))[0].quantity,13);
   assert.deepEqual(await inventory(second),[]);
-  assert.equal((await (await second.request.get(api+"/inventory/import/seller/"+second.sid)).json()).length,0);
+  assert.equal((await (await second.request.get(api+"/inventory/import/seller/"+second.sid,{headers:{"X-Workspace":"supplier"}})).json()).length,0);
   if (env.TEST_XLSX) {
     const preview=second.waitForResponse(r=>r.url().endsWith("/import/preview") && r.request().method()==="POST");
     await second.locator("#bulk-import-file-input").setInputFiles(env.TEST_XLSX);

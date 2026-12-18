@@ -202,7 +202,8 @@ public class JpaSosRequestRepository implements SosRequestRepository {
         entity.getBuyer().getId(),
         entity.getCreatedAt().toEpochMilli(),
         acceptedSellerId,
-        queue);
+        queue,
+        entity.getDeliveryStartedAt());
   }
 
   static Match toMatchDomain(SosMatchEntity m) {

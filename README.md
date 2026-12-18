@@ -14,7 +14,7 @@ When an industrial machine stops due to a failed spare part, every minute of dow
 
 PartSaathi provides a focused emergency procurement workflow:
 
-1. **Emergency SOS Broadcast:** A technician submits a part description or code.
+1. **Emergency SOS Broadcast:** A buyer submits a part description or code.
 2. **Three Parallel Rescue Routes:** Matching prioritizes **exact part**, **approved equivalent part**, and **repair shop** options.
 3. **Wave-Based Dispatch:** Sellers are pinged in waves of 3 (widening every 30 seconds) rather than spamming everyone at once.
 4. **Credibility & Fee Scoring:** Seller reliability (response rate + give-vs-take balance) influences ranking and buyer platform fee tiers (`2%`, `5%`, or `8%`), rewarding helpful participants without ever blocking anyone.
@@ -298,12 +298,22 @@ npm run build
 
 ---
 
+## One account, two workspaces
+
+Register once with a username and password. Use **Buyer** to search, raise an SOS, review quotes and accept an offer. Switch to **Supplier** in the sidebar to manage your own inventory and reply to other buyers. Use two different accounts in separate browser profiles to demonstrate a transaction. A buyer cannot quote on their own SOS.
+
+When an inventory-backed offer is accepted, the active request and the winning supplier’s response page show a simulated delivery across the Nagpur industrial cluster. A schematic route, rider, estimated straight-line distance and accelerated countdown illustrate the trip. All positions are synthetic. The timeline completes after 56 seconds without a GPS device, map service, real rider or payment. Reopen the accepted request from history or inbox to resume tracking.
+
+## Hybrid search on Render Free
+
+The FastAPI and MiniLM integration is implemented and has been [demonstrated locally](docs/hybrid-search.md). The local benchmark measured 479.6 MiB RSS with cached weights. Peak usage and cold-start overhead leave insufficient confidence for a 512 MB free instance. The hosted demo keeps `HYBRID_SEARCH_ENABLED=false` and uses deterministic part numbers, specifications, compatibility rules and technician review. Browser OCR remains available.
+
 ## Deployment Considerations
 
-For the public demo, follow the [Render Free and Neon deployment guide](docs/render-deployment.md). Prepare an empty demo database or restore a reviewed backup before starting the API with `SPRING_PROFILES_ACTIVE=render`.
+For the upgrade from `911f8f0`, follow the [migration, demo and rollback checklist](docs/pre-submission.md) before deploying the API. For a new public demo, follow the [Render Free and Neon deployment guide](docs/render-deployment.md). Prepare an empty demo database or restore a reviewed backup before starting the API with `SPRING_PROFILES_ACTIVE=render`.
 
 - **Database Schema & Migrations:** `spring.jpa.hibernate.ddl-auto=${SPRING_JPA_DDL_AUTO:update}` is convenient for hackathon iteration and initial PostgreSQL schema creation, but **is not a substitute for versioned migrations** (Flyway/Liquibase) once production tables contain live customer data. Switch to `SPRING_JPA_DDL_AUTO=validate` after production schema initialization.
-- **Authentication & Access Control:** Supplier inventory selection (`InventoryPage`), seller replies (`SellerConsole`), and technician alternative decisions (`POST /sos/{id}/matches/{matchId}/decision`) are **demonstration workflows** until real supplier/technician authentication and authorization are implemented. Response masking (`"Seller <id>"`) protects UI display privacy and does not replace server-side auth.
+- **Authentication & access control** use a cookie session and an authenticated account ID for ownership checks. Technician invitation redemption is separate from public registration. Only an assigned technician can decide an alternative. See [accounts](docs/astra/accounts.md).
 - **Concurrency & Stock Integrity:** Offer acceptance uses conditional database updates (`WHERE accepted_seller_id IS NULL` and `WHERE id = :id AND active = true AND quantity >= 1`) inside `@Transactional` boundaries so concurrent final-unit reservations roll back safely.
 - **CORS & Secrets:** Set `FRONTEND_URL` to the exact deployed frontend origin and supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` via environment secrets (never commit `.env`).
 
@@ -313,13 +323,13 @@ See the [setup and regression guide](docs/whatsapp.md). Messaging is disabled by
 
 ## Current Limitations
 
-- **No user/supplier/technician authentication:** Seller inventory management, Seller Console, and technician alternative approvals are demo-only workflows.
-- **No historical request listing endpoint:** Only individual requests can be fetched via `GET /sos/{id}`.
-- **Unimplemented integrations:** Gemini AI text/photo parsing, delivery/rider tracking, OTP verification, payment protection, and inventory CSV uploads are **not** yet implemented.
+- Delivery is a time-based visualization. There is no physical proof of handoff, OTP delivery channel, payment processing or external logistics integration.
+- Public registration does not verify business identity. Use synthetic data for the demonstration.
+- A matched repair shop may receive a reliability counter update on acceptance even if a different supplier wins.
 
 ## Planned Future Improvements
 
 - **Phase 1 (Persistence - Implemented):** PostgreSQL + Spring Data JPA implementations behind `SellerRepository`, `SosRequestRepository`, `OfferRepository`, and `RequestSellerRepository`, with `memory` profile preserved for PostgreSQL-free runs.
 - **Phase 1B (Inventory Intelligence & Alternative Discovery - Implemented):** Persistent JSONB inventory CRUD, soft deletion, `part_compatibilities` catalogue, per-SOS technician approval/rejection gating, `MatchingService` integration, atomic stock reservation, and React Inventory Management + Part Discovery pages.
 - **Phase 2 (Messaging & AI):** Gemini-assisted part extraction/photo label reading and live WhatsApp delivery verification.
-- **Phase 3 (Fulfillment & Trust):** Backup Circle priority matching, simulated payment protection states, simulated rider tracking with 4-digit OTP closure, listings/rent-in, and demand trends.
+- **Phase 3 (Fulfillment & Trust):** Backup Circle priority matching, simulated payment protection states, verified handoff, listings/rent-in, and demand trends.

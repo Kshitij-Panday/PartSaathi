@@ -7,6 +7,7 @@ import java.util.*;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import sos.controller.DeliveryController;
 import sos.controller.InventoryController;
 import sos.controller.InventoryImportController;
 import sos.controller.SosController;
@@ -22,7 +23,20 @@ import static org.springframework.http.HttpStatus.*;
 @RestController
 @RequestMapping("/auth")
 public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
-  public record User(String username, String role, int sellerId) {}
+  public record User(String username, String role, int sellerId) {
+    // Existing accounts retain their original landing workspace and the same seller identity.
+    @com.fasterxml.jackson.annotation.JsonProperty
+    public List<String> workspaces() {
+      return sellerId > 0 && Set.of("buyer", "supplier").contains(role)
+          ? List.of("buyer", "supplier") : List.of(role);
+    }
+
+    User inWorkspace(String requested) {
+      if (requested == null || role.equals(requested)) return this;
+      if (!workspaces().contains(requested)) throw new ResponseStatusException(FORBIDDEN);
+      return new User(username, requested, sellerId);
+    }
+  }
   record Credentials(String username, String password, String role, String invitation) {}
   private final AccountStore store;
   private final String invitation;
@@ -42,7 +56,7 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
 
   // Scope this module to the participating HTTP controllers. External webhook
   // integrations use their own provider verification and never use browser cookies.
-  private static final Set<Class<?>> PROTECTED = Set.of(Sessions.class, Access.class,
+  private static final Set<Class<?>> PROTECTED = Set.of(Sessions.class, Access.class, DeliveryController.class,
       InventoryController.class, InventoryImportController.class, SosController.class, SosAlternativeController.class);
 
   @Override public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler)
@@ -51,14 +65,15 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
         || PROTECTED.stream().noneMatch(type -> type.isAssignableFrom(method.getBeanType()))) return true;
     res.setHeader("Cache-Control", "no-store");
     boolean entry = method.getBeanType() == Sessions.class
-        && Set.of("register", "login").contains(method.getMethod().getName());
+        && Set.of("register", "redeemInvitation", "login").contains(method.getMethod().getName());
     if (!entry) {
       var session = req.getSession(false);
       if (session == null || !(session.getAttribute("account") instanceof User user)) {
         res.sendError(401);
         return false;
       }
-      req.setAttribute("actor", user);
+      // A tab can select a granted workspace, never a different account or seller ID.
+      req.setAttribute("actor", user.inWorkspace(req.getHeader("X-Workspace")));
       String expected = req.getHeader("X-Account");
       if (expected != null && !expected.equals(user.username())) {
         res.sendError(401);
@@ -110,17 +125,28 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
 
   @PostMapping("/register")
   User register(@RequestBody Credentials body, HttpServletRequest req) {
-    limit(req);
-    String name = normalize(body.username());
     String role = normalize(body.role());
+    if (role.isEmpty()) role = "buyer";
+    if (!Set.of("buyer", "supplier").contains(role)) throw new ResponseStatusException(FORBIDDEN);
+    return createAccount(body, req, role);
+  }
+
+  @PostMapping("/technician-invitations/redeem")
+  User redeemInvitation(@RequestBody Credentials body, HttpServletRequest req) {
+    limit(req);
+    if (invitation.length() < 24 || !invitation.equals(body.invitation()))
+      throw new ResponseStatusException(FORBIDDEN);
+    return createAccount(body, req, "technician");
+  }
+
+  private User createAccount(Credentials body, HttpServletRequest req, String role) {
+    if (!role.equals("technician")) limit(req);
+    String name = normalize(body.username());
     if (!name.matches("[a-z0-9][a-z0-9_.-]{2,31}"))
       throw new IllegalArgumentException("Use 3–32 letters, numbers, dots, underscores or hyphens");
     if (body.password() == null || body.password().isBlank()
         || body.password().length() < 15 || body.password().length() > 128)
       throw new IllegalArgumentException("Use a password of 15–128 characters");
-    if (!Set.of("buyer","supplier").contains(role)
-        && !(role.equals("technician") && invitation.length() >= 24 && invitation.equals(body.invitation())))
-      throw new ResponseStatusException(FORBIDDEN);
     try {
       return start(store.register(name, role, encode(body.password())), req);
     } catch (DataIntegrityViolationException conflict) {

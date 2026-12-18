@@ -109,9 +109,11 @@ public class JpaSosMatchRepository implements SosMatchRepository {
   }
 
   @Override
-  public boolean claimAndReserveForAcceptance(int requestId, Match match) {
+  public boolean claimAndReserveForAcceptance(int requestId, Match match) throws IllegalStateException {
     SellerEntity acceptedSeller = sellerRepository.getReferenceById(match.sellerId());
-    if (sosRequestRepository.claimOpenRequest(requestId, acceptedSeller) != 1) {
+    // The timestamp only becomes visible with a committed reservation. Repairs have no shipment.
+    Instant deliveryStart = "repair".equals(match.route()) ? null : Instant.now();
+    if (sosRequestRepository.claimOpenRequest(requestId, acceptedSeller, deliveryStart) != 1) {
       return false;
     }
 

@@ -44,7 +44,7 @@ public interface InventoryRepository {
   boolean reserveOneUnit(int inventoryItemId, int sellerId, String normalizedPartNumber);
 
   /** Only repair offers may be accepted without a specific inventory match. */
-  default void reserveMatchedUnit(Match match) {
+  default void reserveMatchedUnit(Match match) throws IllegalStateException {
     if (match.id() == null || match.inventoryItemId() == null
         || match.matchedPartNumber() == null || match.matchedPartNumber().isBlank()) {
       throw new IllegalStateException("Incomplete stock-backed match");

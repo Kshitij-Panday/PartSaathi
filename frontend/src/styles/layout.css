@@ -280,7 +280,38 @@
   }
 
   .topbar {
-    padding: 0 16px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    height: auto;
+    min-height: var(--topbar-height);
+    padding: 10px 16px;
+  }
+
+  .topbar-left {
+    flex: 1 1 100%;
+  }
+
+  .topbar-left > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .topbar-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.25;
+  }
+
+  .topbar-subtitle {
+    line-height: 1.35;
+  }
+
+  .topbar-right {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .workspace-content {
@@ -290,4 +321,28 @@
   .api-pill {
     display: none;
   }
+}
+
+.workspace-switch {
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  background: #091426;
+  border-radius: 10px;
+  margin: 4px 6px 14px;
+}
+.workspace-switch button {
+  flex: 1;
+  color: #c5d3ec;
+  background: transparent;
+  padding: 9px 4px;
+  border: none;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workspace-switch button[aria-pressed="true"] {
+  background: #2756ce;
+  color: white;
 }

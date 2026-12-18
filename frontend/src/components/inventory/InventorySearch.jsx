@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { IS_JUDGE_MODE } from "../../config/appMode.js";
+import PartLabelOcrInput from "../sos/PartLabelOcrInput.jsx";
+import StatusBadge from "../common/StatusBadge.jsx";
 import Button from "../common/Button.jsx";
 import EmptyState from "../common/EmptyState.jsx";
 import { SearchIcon, SosBoltIcon } from "../common/Icons.jsx";
@@ -10,24 +11,34 @@ const EXAMPLE_PARTS = ["6205-2RS", "6205-ZZ", "B-42 BELT"];
 
 export default function InventorySearch({
   initialQuery = "",
-  results = [],
+  search,
   hasSearched = false,
   loading = false,
   onSearch,
   onRaiseSosForPart,
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const activeSearchedPart = initialQuery.trim();
+  const [manufacturer, setManufacturer] = useState("");
+  const [category, setCategory] = useState("");
+  const results = search?.results.filter(item => !item.evidence) ?? [];
+  const activeSearchedPart = search?.identifiers.length === 1 ? search.identifiers[0] : "";
+  const exact = results.some(item => item.classification === "EXACT");
+  const status = {
+    RANKED: "Description ranking on · Check dimensions and fit before selecting a part.",
+    DISABLED: "Searching by part number, keywords and specifications.",
+    UNAVAILABLE: "AI ranking unavailable. Showing part number, keyword and specification matches.",
+    NOT_NEEDED: "Searched by part number and inventory rules.",
+  };
 
   function handleSubmit(event) {
     event.preventDefault();
     if (!query.trim()) return;
-    onSearch(query.trim());
+    onSearch(query.trim(), manufacturer.trim(), category);
   }
 
   function handleQuickPick(part) {
     setQuery(part);
-    onSearch(part);
+    onSearch(part, manufacturer.trim(), category);
   }
 
   return (
@@ -36,30 +47,35 @@ export default function InventorySearch({
         <div>
           <h2 className="card-title">Search Available Supplier Inventory</h2>
           <p className="card-subtitle">
-            {IS_JUDGE_MODE ? (
-              "Searches active, in-stock supplier inventory. Supplier names remain masked until SOS offer acceptance."
-            ) : (
-              <>
-                Queries active, in-stock records (<code className="mono">GET /inventory/search</code>). Supplier names remain masked until SOS offer acceptance.
-              </>
-            )}
+            Enter a part number, description or specification. Only available stock is shown.
+            Supplier names stay hidden until you accept an offer.
           </p>
         </div>
       </div>
 
-      <form className="row" onSubmit={handleSubmit}>
+      <form className="row" style={{ flexWrap: "wrap" }} onSubmit={handleSubmit}>
         <label className="sr-only" htmlFor="inventory-search-part">
-          Part Number
+          Part number or description
         </label>
         <input
           id="inventory-search-part"
           type="text"
-          className="input mono"
-          style={{ maxWidth: "320px" }}
-          placeholder="Enter part number (e.g. 6205-2RS)"
+          className="input"
+          style={{ flex: "2 1 275px" }}
+          maxLength={256}
+          placeholder="6205-2RS or sealed bearing for a motor"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <input className="input" aria-label="Manufacturer filter" placeholder="Manufacturer"
+          style={{ flex: "1 1 140px" }} maxLength={120} value={manufacturer}
+          onChange={event => setManufacturer(event.target.value)} />
+        <select className="input" aria-label="Category filter" style={{ flex: "1 1 135px" }}
+          value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="">All categories</option>
+          {["Bearing", "Belt", "Motor", "Sensor", "Valve", "Other"].map(label =>
+            <option key={label} value={label.toUpperCase()}>{label}</option>)}
+        </select>
         <Button type="submit" variant="primary" loading={loading} disabled={!query.trim()}>
           <SearchIcon size={16} />
           Search Exact &amp; Alternatives
@@ -82,15 +98,33 @@ export default function InventorySearch({
         ))}
       </div>
 
+      <details>
+        <summary className="field-label" style={{ cursor: "pointer" }}>Search from a label photo</summary>
+        <PartLabelOcrInput forSearch disabled={loading} onApplyConfirmedText={setQuery} />
+      </details>
+      {hasSearched && !loading && (
+        <div className="stack" role="status">
+          <strong>Results for “{initialQuery}”</strong>
+          <span className="field-hint">{status[search.semanticStatus]}</span>
+          {exact && onRaiseSosForPart && (
+            <span className="field-hint">An SOS requests the part number across suppliers. Confirm specifications and manufacturer before accepting a quote.</span>
+          )}
+          {results.length > 0 && !exact && (
+            <div className="alert alert-info">
+              Related products have no verified fit. Review a part number and search it separately before raising an SOS.
+            </div>
+          )}
+        </div>
+      )}
       {loading ? (
         <LoadingSpinner label="Searching available inventory..." />
       ) : !hasSearched ? null : results.length === 0 ? (
         <EmptyState
           icon={<SearchIcon size={20} />}
-          title="No active available stock for this exact part"
-          description="Inactive and zero-quantity records are excluded from buyer availability search. Review discovered alternatives below or raise an SOS."
+          title={search.results.length ? "No exact stock matches your filters" : "No available stock matches this search"}
+          description="Check the identifier, filters and units. Only active stock with positive quantity is included."
           action={
-            onRaiseSosForPart && activeSearchedPart ? (
+            onRaiseSosForPart && activeSearchedPart && !manufacturer && !category && initialQuery.toUpperCase() === activeSearchedPart ? (
               <Button variant="sos" size="sm" onClick={() => onRaiseSosForPart(activeSearchedPart)}>
                 <SosBoltIcon size={15} />
                 Raise SOS for {activeSearchedPart.toUpperCase()}
@@ -105,6 +139,7 @@ export default function InventorySearch({
               <tr>
                 <th>Supplier (Masked)</th>
                 <th>Part Number</th>
+                <th>Match</th>
                 <th>Category</th>
                 <th>Manufacturer</th>
                 <th>Specifications</th>
@@ -115,12 +150,29 @@ export default function InventorySearch({
             </thead>
             <tbody>
               {results.map((item) => (
-                <tr key={item.id}>
+                <tr key={item.sellerName + "/" + item.partNumber}>
                   <td>
                     <strong>{item.sellerName}</strong>
                   </td>
                   <td className="mono">
-                    <strong>{item.normalizedPartNumber}</strong>
+                    <strong>{item.partNumber}</strong>
+                    <div className="field-hint">{item.description}</div>
+                  </td>
+                  <td>
+                    <StatusBadge variant={exact ? "exact" : "neutral"}>
+                      {exact ? "Exact match" : "Related · fit unverified"}
+                    </StatusBadge>
+                    <div className="field-hint">{item.reason}</div>
+                    {item.matched.length > 0 && <div>Matched · {item.matched.join(", ")}</div>}
+                    {item.unknown.length > 0 && <strong>Unknown · {item.unknown.join(", ")}</strong>}
+                    {exact && onRaiseSosForPart && !item.unknown.length && (
+                      <Button variant="sos" size="sm" onClick={() => onRaiseSosForPart(item.partNumber)}>
+                        <SosBoltIcon size={15} /> Raise SOS for {item.partNumber}
+                      </Button>
+                    )}
+                    {!exact && !item.unknown.length && <Button variant="secondary" size="sm" onClick={() => handleQuickPick(item.partNumber)}>
+                      Check part number
+                    </Button>}
                   </td>
                   <td>
                     <span className="badge badge-neutral">{item.category}</span>
@@ -148,7 +200,7 @@ export default function InventorySearch({
                     <StockStatusBadge
                       status={item.stockStatus}
                       quantity={item.quantity}
-                      active={item.active}
+                      active
                     />
                   </td>
                 </tr>

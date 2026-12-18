@@ -78,7 +78,7 @@ const UNIT_SUFFIXES = new Set([
 const MAX_SINGLE_CANDIDATE_LENGTH = 20;
 
 const BELT_PATTERN = /\b([A-Z]{1,3})-?(\d{2,4})\s+(?:V-?)?BELT\b/g;
-const HYPHENATED_OR_SLASHED_PATTERN = /\b(?=[A-Z0-9/-]*[A-Z])(?=[A-Z0-9/-]*\d)[A-Z0-9]{2,}(?:[-/][A-Z0-9]{1,8})+\b/g;
+const HYPHENATED_OR_SLASHED_PATTERN = /\b(?=[A-Z0-9/-]*[A-Z])(?=[A-Z0-9/-]*\d)(?:[A-Z0-9]{2,}(?:[-/][A-Z0-9]+)+|[A-Z](?:[-/][A-Z0-9]+){2,})\b/g;
 const ALPHANUMERIC_PATTERN = /\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{4,20}\b/g;
 const SPACE_SUFFIX_PATTERN = /\b(\d{4,5})\s+([A-Z0-9]{1,5})\b/g;
 const STANDALONE_SERIES_PATTERN = /\b(\d{4,5})\b/g;
@@ -102,7 +102,7 @@ function segmentConcatenatedOcrText(normalized) {
   return normalized
     .split(" ")
     .map((token) => {
-      if (token.length <= MAX_SINGLE_CANDIDATE_LENGTH) {
+      if (token.length <= MAX_SINGLE_CANDIDATE_LENGTH || /^[A-Z0-9]+(?:[-/][A-Z0-9]+)+$/.test(token)) {
         return token;
       }
       return token
@@ -238,7 +238,7 @@ export function extractPartCandidates(rawText) {
   for (const m of segmentedText.matchAll(HYPHENATED_OR_SLASHED_PATTERN)) {
     const token = m[0];
     if (
-      token.length > MAX_SINGLE_CANDIDATE_LENGTH ||
+      token.length > 80 ||
       DATE_LIKE_PATTERN.test(token) ||
       SERIAL_LIKE_PREFIX_PATTERN.test(token) ||
       isUnitOrSpecToken(token)
@@ -265,6 +265,8 @@ export function extractPartCandidates(rawText) {
     const token = m[0];
     if (
       token.length > MAX_SINGLE_CANDIDATE_LENGTH ||
+      /[-/]/.test(segmentedText[m.index - 1] || "") ||
+      /[-/]/.test(segmentedText[m.index + token.length] || "") ||
       isUnitOrSpecToken(token) ||
       isPrecededByDecimal(segmentedText, m.index) ||
       isPrecededByNonPartContext(segmentedText, m.index)

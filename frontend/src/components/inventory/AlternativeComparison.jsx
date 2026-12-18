@@ -357,11 +357,13 @@ export default function AlternativeComparison({
                       </thead>
                       <tbody>
                         {alt.availableInventory.map((stock) => (
-                          <tr key={stock.inventoryId}>
+                          <tr key={stock.inventoryId ?? stock.sellerName}>
                             <td>
                               <strong>{stock.sellerName}</strong>
                             </td>
-                            <td>{stock.manufacturer || "—"}</td>
+                            <td>{stock.manufacturer || "—"}<div className="field-hint">{stock.description}</div>
+                              {stock.unknown?.length > 0 && <strong>Unknown · {stock.unknown.join(", ")}</strong>}
+                            </td>
                             <td>
                               <div className="chip-row" style={{ gap: "4px" }}>
                                 {Object.entries(stock.specifications || {}).map(([k, v]) => (

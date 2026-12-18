@@ -58,6 +58,10 @@ export async function getSellerInventory(sellerId, { includeInactive = false } =
   return apiRequest(`/inventory/seller/${numericSeller}${query}`, { method: "GET" });
 }
 
+export function searchParts(query, manufacturer, category) {
+  return apiRequest("/inventory/search", { method: "POST", body: { query, manufacturer, category } });
+}
+
 export async function searchInventory(partNumber) {
   const trimmed = typeof partNumber === "string" ? partNumber.trim() : "";
   if (!trimmed) {

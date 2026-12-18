@@ -13,7 +13,7 @@ import {
   extractPartCandidates,
 } from "../../services/partCandidateExtractor.js";
 
-export default function PartLabelOcrInput({ disabled, onApplyConfirmedText }) {
+export default function PartLabelOcrInput({ disabled, onApplyConfirmedText, forSearch = false }) {
   const fileInputRef = useRef(null);
   const inFlightRef = useRef(false);
 
@@ -145,14 +145,16 @@ export default function PartLabelOcrInput({ disabled, onApplyConfirmedText }) {
     const selectedDetail = extraction.candidateDetails.find(
       (item) => item.value === selectedCandidate
     );
-    const confirmedText = buildConfirmedSosText({
+    const confirmedText = forSearch
+      ? (selectedCandidate ? [extraction.manufacturer, selectedCandidate].filter(Boolean).join(" ") : editedText.trim())
+      : buildConfirmedSosText({
       manufacturer: extraction.manufacturer,
       selectedCandidate,
       candidateKind: selectedDetail?.kind,
       editedText,
     });
     if (!confirmedText) {
-      setError("Enter or select part details before applying to the SOS form.");
+      setError("Enter or select part details first.");
       return;
     }
     setError("");
@@ -177,7 +179,7 @@ export default function PartLabelOcrInput({ disabled, onApplyConfirmedText }) {
           <StatusBadge variant="success">Extraction completed</StatusBadge>
         );
       case "confirmed":
-        return <StatusBadge variant="success">Confirmed into SOS description</StatusBadge>;
+        return <StatusBadge variant="success">{forSearch ? "Review your search before submitting" : "Confirmed into SOS description"}</StatusBadge>;
       case "error":
         return <StatusBadge variant="danger">OCR failed · Manual entry available</StatusBadge>;
       default:
@@ -344,14 +346,14 @@ export default function PartLabelOcrInput({ disabled, onApplyConfirmedText }) {
               </div>
             ) : (
               <span className="field-hint">
-                Edit the extracted text above or type the part number directly in the SOS description below.
+                Edit the extracted text above or type the part number directly in the {forSearch ? "search field" : "SOS description"}.
               </span>
             )}
           </div>
 
           <div className="row-between">
             <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-              User confirmation required · Does not auto-submit SOS
+              Review the text before using it. You control submission.
             </span>
             <Button
               type="button"
@@ -360,7 +362,7 @@ export default function PartLabelOcrInput({ disabled, onApplyConfirmedText }) {
               disabled={disabled || (!selectedCandidate && !editedText.trim())}
               onClick={handleConfirmDetails}
             >
-              Confirm &amp; Use in SOS
+              {forSearch ? "Use in search" : "Confirm & Use in SOS"}
             </Button>
           </div>
         </div>

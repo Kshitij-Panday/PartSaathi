@@ -114,6 +114,7 @@ async function login(username, feed) {
   assert.match(ref, /^PS-[A-Z0-9]{10}$/);
   const id = "wamid.in." + run;
   await webhook(id, "YES " + ref + " 451", "wamid.mock.1");
+  if (env.RUN_HYBRID === "true") env.HYBRID_SEARCH_URL = "http://127.0.0.1:18452";
   await start(binding);
   await webhook(id, "NO", "wamid.mock.1");
   browser = await chromium.launch({executablePath:env.CHROMIUM_PATH,headless:true});
@@ -146,6 +147,17 @@ async function login(username, feed) {
   const waiting = history.locator("article").filter({has:button(history,"Open SOS " + another.data.id)});
   await waiting.getByText("Waiting",{exact:true}).waitFor();
   assert.equal(sent.length, 2);
+  if (env.RUN_HYBRID === "true") {
+    await button(history,"Part & Alternative Search").click();
+    await history.locator("#inventory-search-part").fill("motor bearing");
+    const fallback = history.waitForResponse(r=>r.url().endsWith("/inventory/search") && r.request().method()==="POST");
+    await history.getByRole("button",{name:/Search Exact/}).click();
+    const data = await (await fallback).json();
+    assert.equal(data.semanticStatus,"UNAVAILABLE");
+    assert(data.results.length);
+    await history.getByText(/AI ranking unavailable/).waitFor();
+    console.log("PASS browser fallback with local AI port offline");
+  }
   assert.deepEqual(issues, []);
   console.log("PASS", run, "signed quote, restart, replay, both feeds, acceptance, decline, two local sends");
 })().catch(e => {console.error(e, issues); process.exitCode=1;}).finally(async () => {

@@ -37,7 +37,8 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
       return new User(username, requested, sellerId);
     }
   }
-  record Credentials(String username, String password, String role, String invitation) {}
+  record Credentials(String username, String password, String role, String invitation,
+      String email, String mobile) {}
   private final AccountStore store;
   private final String invitation;
   private final SecureRandom random = new SecureRandom();
@@ -147,8 +148,11 @@ public class Sessions implements WebMvcConfigurer, HandlerInterceptor {
     if (body.password() == null || body.password().isBlank()
         || body.password().length() < 15 || body.password().length() > 128)
       throw new IllegalArgumentException("Use a password of 15–128 characters");
+    var contact = role.equals("technician")
+        ? new RegistrationContact(null, null)
+        : RegistrationContact.parse(body.email(), body.mobile());
     try {
-      return start(store.register(name, role, encode(body.password())), req);
+      return start(store.register(name, role, encode(body.password()), contact), req);
     } catch (DataIntegrityViolationException conflict) {
       throw new IllegalStateException("Username unavailable");
     }

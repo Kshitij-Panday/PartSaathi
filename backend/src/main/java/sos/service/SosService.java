@@ -12,11 +12,13 @@ import sos.Agents;
 import sos.auth.VerifiedWhatsAppSuppliers;
 import sos.dto.response.OfferReplyResponse;
 import sos.dto.response.OfferSummaryResponse;
+import sos.dto.response.OfferSummaryResponse.ReservedPart;
 import sos.dto.response.SosResponse;
 import sos.model.Match;
 import sos.model.Offer;
 import sos.model.Seller;
 import sos.model.SosRequest;
+import sos.repository.InventoryRepository;
 import sos.repository.OfferRepository;
 import sos.repository.RequestSellerRepository;
 import sos.repository.SellerRepository;
@@ -36,6 +38,7 @@ public class SosService {
   private final SosRequestRepository sosRequestRepository;
   private final SellerRepository sellerRepository;
   private final OfferRepository offerRepository;
+  private final InventoryRepository inventoryRepository;
   private final RequestSellerRepository requestSellerRepository;
   private final MatchingService matchingService;
   private final OfferService offerService;
@@ -49,6 +52,7 @@ public class SosService {
       SosRequestRepository sosRequestRepository,
       SellerRepository sellerRepository,
       OfferRepository offerRepository,
+      InventoryRepository inventoryRepository,
       RequestSellerRepository requestSellerRepository,
       MatchingService matchingService,
       OfferService offerService,
@@ -60,6 +64,7 @@ public class SosService {
     this.sosRequestRepository = sosRequestRepository;
     this.sellerRepository = sellerRepository;
     this.offerRepository = offerRepository;
+    this.inventoryRepository = inventoryRepository;
     this.requestSellerRepository = requestSellerRepository;
     this.matchingService = matchingService;
     this.offerService = offerService;
@@ -123,6 +128,19 @@ public class SosService {
     return getStatus(requestId);
   }
 
+  private ReservedPart reservedPart(SosRequest request, Match match) {
+    if (request.getDeliveryStartedAt() == null || !match.stockReserved()
+        || !Objects.equals(request.getAcceptedSellerId(), match.sellerId())) return null;
+    // The match records the accepted number even for a substitute or a later catalogue edit.
+    String number = match.matchedPartNumber();
+    if (match.inventoryItemId() == null) return new ReservedPart(number, null, null, null);
+    return inventoryRepository.findById(match.inventoryItemId())
+        .filter(item -> item.sellerId() == match.sellerId()
+            && Objects.equals(item.normalizedPartNumber(), number))
+        .map(item -> new ReservedPart(number, item.description(), item.manufacturer(), item.category().name()))
+        .orElseGet(() -> new ReservedPart(number, null, null, null));
+  }
+
   private SosResponse buildResponse(SosRequest request) {
     long now = System.currentTimeMillis();
     List<Match> pinged = matchingService.getPingedMatches(request, now);
@@ -156,7 +174,8 @@ public class SosService {
                       seller.getKm(),
                       displayName,
                       credibilityService.calculateCredibility(seller),
-                      replyDto);
+                      replyDto,
+                      reservedPart(request, match));
                 })
             .toList();
 

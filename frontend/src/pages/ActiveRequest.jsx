@@ -8,6 +8,8 @@ import LoadingSpinner from "../components/common/LoadingSpinner.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
 import AlternativeComparison from "../components/inventory/AlternativeComparison.jsx";
 import OfferList from "../components/sos/OfferList.jsx";
+import PaymentConfirmation from "../components/sos/PaymentConfirmation.jsx";
+import { sessionKey } from "../services/apiClient.js";
 import RequestTimeline from "../components/sos/RequestTimeline.jsx";
 import DeliveryTracking from "../components/delivery/DeliveryTracking.jsx";
 import SosRequestCard from "../components/sos/SosRequestCard.jsx";
@@ -35,6 +37,20 @@ export default function ActiveRequest({
 }) {
   const [lookupId, setLookupId] = useState("");
   const [pendingAcceptOffer, setPendingAcceptOffer] = useState(null);
+  // Store only a navigation marker. All displayed order details come from the authorized SOS response.
+  const reviewKey = sessionKey() + ":review";
+  const [reviewId, setReviewId] = useState(() => {
+    try { return Number(sessionStorage.getItem(reviewKey)) || null; }
+    catch { return null; }
+  });
+
+  function showReview(id) {
+    setReviewId(id);
+    try {
+      if (id == null) sessionStorage.removeItem(reviewKey);
+      else sessionStorage.setItem(reviewKey, String(id));
+    } catch { /* The current view also works without browser storage. */ }
+  }
   async function handleLookup(event) {
     event.preventDefault();
     if (!lookupId) return;
@@ -50,7 +66,12 @@ export default function ActiveRequest({
   async function handleConfirmAccept() {
     if (!activeRequest || !pendingAcceptOffer) return;
     try {
-      await onAcceptOffer(activeRequest.id, pendingAcceptOffer.seller);
+      const accepted = await onAcceptOffer(activeRequest.id, pendingAcceptOffer.seller);
+      if (!accepted) return;
+      if (accepted.id === activeRequest.id && accepted.accepted === pendingAcceptOffer.seller
+          && accepted.offers.some(o => o.seller === accepted.accepted && o.reservedPart)) {
+        showReview(accepted.id);
+      }
       setPendingAcceptOffer(null);
     } catch {
       // Error surfaced via ErrorMessage.
@@ -58,6 +79,12 @@ export default function ActiveRequest({
   }
 
   const isClosed = activeRequest?.accepted != null;
+  const winner = isClosed && reviewId === activeRequest.id
+    ? activeRequest.offers.find(o => o.seller === activeRequest.accepted)
+    : null;
+  if (winner?.reservedPart && winner.reply?.yes && Number.isFinite(winner.reply.price)) {
+    return <PaymentConfirmation request={activeRequest} offer={winner} onContinue={() => showReview(null)} />;
+  }
   const sosAlternatives =
     activeAlternatives && activeAlternatives.sosId === activeRequest?.id
       ? activeAlternatives

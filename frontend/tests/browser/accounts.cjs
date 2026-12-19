@@ -29,6 +29,12 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     } else {
       await button(p, "Create account").click();
       assert.equal(await p.locator("[name=role],[name=invitation]").count(), 0);
+      await p.setViewportSize({width:390,height:844});
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await p.setViewportSize({width:1280,height:900});
+      await p.getByLabel("Email address").fill(role + suffix + "@example.org");
+      await p.getByLabel("Mobile number").fill("+91 " + (role === "buyer" ? "81" : "82")
+        + String(parseInt(suffix, 16) % 100000000).padStart(8, "0"));
       await p.locator("[name=username]").fill(role + suffix);
       await p.locator("[name=password]").fill(password);
       await button(p, "Register").click();
@@ -175,6 +181,7 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     console.log("SOS", id, "assigned, approved, revoked and re-login verified");
     const part = "PUMP-" + suffix.toUpperCase();
     await supplier.locator("#inv-part-number").fill(part);
+    await supplier.locator("#inv-description").fill("Industrial coolant pump");
     await supplier.locator("#inv-quantity").fill("3");
     const stocked = supplier.waitForResponse(r => r.url().endsWith("/inventory") && r.request().method() === "POST");
     await supplier.locator('button[type="submit"]').click();
@@ -198,18 +205,46 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
     await buyer.getByLabel("Search requests").fill("no-such-part");
     await buyer.getByText("No matching requests").waitFor();
     await button(buyer, "Reset filters").click();
+    await supplier.locator("#console-price-input").fill("1350.75");
     await button(supplier, "Send Yes Quote").click();
     await buyer.locator("article").getByText("Quotes received", { exact: true }).waitFor({ timeout: 15000 });
     await button(buyer, open).click();
+    const writes = [];
+    buyer.on("request", r => {
+      if (r.method() === "POST" && r.url().includes("/accept/")) writes.push(r.url());
+    });
     await button(buyer, "Accept Offer").click({ timeout: 10000 });
     const accepted = buyer.waitForResponse(r => r.url().includes("/accept/") && r.request().method() === "POST");
     await button(buyer.getByRole("dialog"), "Accept Offer").click();
-    assert.equal((await (await accepted).json()).accepted, item.sellerId);
+    const acceptedOrder = await (await accepted).json();
+    assert.equal(acceptedOrder.accepted, item.sellerId);
+    const winner = acceptedOrder.offers.find(o => o.seller === item.sellerId);
+    const review = buyer.getByRole("region", { name: "Payment confirmation" });
+    const next = button(buyer, "Confirm and Continue to Delivery");
     const tracking = p => p.getByRole("region", { name: "Simulated delivery" });
-    await tracking(buyer).waitFor();
+    await review.getByText("Demo mode — no payment collected", {exact:true}).waitFor();
+    for (const value of [part, "Industrial coolant pump", winner.name, "SOS #" + request.id, "₹1,350.75"]) {
+      await review.getByText(value, {exact:true}).waitFor();
+    }
+    assert.equal(await tracking(buyer).count(), 0);
     await tracking(supplier).waitFor({ timeout: 12000 });
+    const firstTrip = await (await supplier.request.get(
+      (process.env.DEMO_API || "http://127.0.0.1:18441") + "/api/deliveries/order/" + request.id,
+      {headers: {"X-Workspace":"supplier"}})).json();
+    await buyer.setViewportSize({width:390,height:844});
+    await buyer.reload();
+    await review.getByText("₹1,350.75", {exact:true}).waitFor();
+    assert(await buyer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const trip = buyer.waitForResponse(r => r.url().endsWith("/api/deliveries/order/" + request.id));
+    await next.dblclick();
+    await tracking(buyer).waitFor();
+    assert.deepEqual((await (await trip).json()).rider, firstTrip.rider);
     await buyer.reload();
     await tracking(buyer).getByRole("img").waitFor();
+    assert.equal(await review.count(), 0);
+    assert.equal(writes.length, 1);
+    await buyer.setViewportSize({width:1280,height:900});
+    console.log("Buyer quote review, refresh, double-click, one acceptance and same rider verified");
     await tracking(buyer).getByText("Delivered", { exact: true }).waitFor({ timeout: 70000 });
     await tracking(supplier).getByText("Delivered", { exact: true }).waitFor();
     console.log("Simulated delivery visible on both sides through completion");

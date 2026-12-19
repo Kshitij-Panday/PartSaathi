@@ -1,0 +1,30 @@
+.payment-review.card {
+  width: min(100%, 540px);
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 32px);
+  overflow-wrap: anywhere;
+}
+.payment-review .row-between {
+  flex-wrap: wrap;
+  color: var(--primary-700);
+  font-size: 14px;
+}
+.payment-review h2 { font-size: clamp(21px, 4vw, 26px); }
+.payment-mode {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--primary-50);
+  color: var(--primary-700);
+  font-weight: 600;
+}
+.payment-review dl > div { padding: 14px 0; border-bottom: 1px solid var(--border-subtle); }
+.payment-review dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.payment-review dd { margin: 6px 0 0; font-weight: 600; }
+.payment-review .payment-amount { font-size: 28px; font-weight: 700; }
+.payment-review .btn { width: 100%; white-space: normal; min-height: 46px; }

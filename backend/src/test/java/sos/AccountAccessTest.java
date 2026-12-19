@@ -67,6 +67,51 @@ class AccountAccessTest {
     assertTrue(session.isInvalid());
   }
 
+  @Test void contactsAreNormalizedUniqueAndPrivate() throws Exception {
+    var input = Map.of("username", "northshop", "password", PASSWORD,
+        "email", " North.Shop+Sales@EXAMPLE.COM ", "mobile", "+91 98765-43210");
+    var registration = call(null, post("/auth/register").with(remote("10.0.0.5")), input)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.email").doesNotExist()).andExpect(jsonPath("$.mobile").doesNotExist())
+        .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist());
+    var session = (MockHttpSession) registration.andReturn().getRequest().getSession();
+    for (var field : java.util.List.of(Map.of("email", "north.shop+sales@example.com"),
+        Map.of("mobile", "+919876543210"))) {
+      var duplicate = new java.util.HashMap<>(field);
+      duplicate.put("username", "another");
+      duplicate.put("password", PASSWORD);
+      call(null, post("/auth/register").with(remote("10.0.0.5")), duplicate)
+          .andExpect(status().isConflict());
+    }
+    var me = ok(call(session, get("/auth/me").header("X-Workspace","supplier"), null));
+    assertEquals("supplier", me.get("role").asText());
+    assertEquals(4, me.size()); // username, persisted seller identity, role and workspaces only
+    call(null, post("/auth/login").with(remote("10.0.0.5")),
+        Map.of("username","northshop", "password",PASSWORD))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.workspaces.length()").value(2));
+  }
+
+  private static org.springframework.test.web.servlet.request.RequestPostProcessor remote(String ip) {
+    return req -> { req.setRemoteAddr(ip); return req; };
+  }
+
+  @Test void invalidContactsDoNotCreateAnAccount() throws Exception {
+    for (String email : java.util.List.of("missing-domain", "a..b@example.org", "x@-bad.net", "a@local")) {
+      call(null, post("/auth/register").with(remote("10.0.0.6")),
+          Map.of("username","retry", "password",PASSWORD, "email",email))
+          .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value(
+              org.hamcrest.Matchers.containsString("email")));
+    }
+    for (String mobile : java.util.List.of("9876543210", "+0123456789", "+91 abc", "+123", "+1234567890123456")) {
+      call(null, post("/auth/register").with(remote("10.0.0.6")),
+          Map.of("username","retry", "password",PASSWORD, "mobile",mobile))
+          .andExpect(status().isBadRequest());
+    }
+    call(null, post("/auth/register").with(remote("10.0.0.6")),
+        Map.of("username","retry", "password",PASSWORD, "mobile"," ", "email",""))
+        .andExpect(status().isOk());
+  }
+
   @Test void sessionLifecycle() throws Exception {
     mvc.perform(get("/inventory/search?partNumber=6205")).andExpect(status().isUnauthorized());
     mvc.perform(post("/auth/login")).andExpect(status().isForbidden());
@@ -90,7 +135,8 @@ class AccountAccessTest {
     int seller = ok(call(supplier,get("/auth/me"),null)).get("sellerId").asInt();
     assertTrue(seller > 5);
     var item = ok(call(supplier,post("/inventory"),
-        Map.of("sellerId",seller,"partNumber","X-900","quantity",3)));
+        Map.of("sellerId",seller,"partNumber","X-900","quantity",3,
+            "description","Pilot bearing","price",99)));
     int id = item.get("id").asInt();
     call(other, get("/inventory/"+id),null).andExpect(status().isForbidden());
     call(other, patch("/inventory/"+id),Map.of("quantity",0)).andExpect(status().isForbidden());
@@ -101,11 +147,19 @@ class AccountAccessTest {
     var quote = Map.of("seller",seller,"yes",true,"price",120);
     call(other,post("/sos/"+sos+"/reply"),quote).andExpect(status().isForbidden());
     call(supplier,post("/sos/"+sos+"/reply"),quote).andExpect(status().isOk())
-        .andExpect(jsonPath("$.offers.length()").value(1));
+        .andExpect(jsonPath("$.offers.length()").value(1))
+        .andExpect(jsonPath("$.offers[0].reservedPart").doesNotExist());
     call(supplier,post("/sos/"+sos+"/accept/"+seller),null).andExpect(status().isForbidden());
     String delivery = "/api/deliveries/order/" + sos;
     call(buyer,get(delivery),null).andExpect(status().isNoContent());
-    ok(call(buyer,post("/sos/"+sos+"/accept/"+seller),null));
+    var summary = ok(call(buyer,post("/sos/"+sos+"/accept/"+seller),null));
+    var winner = summary.get("offers").findValues("reservedPart");
+    assertEquals(1, winner.size());
+    assertEquals("X-900", winner.getFirst().get("number").asText());
+    assertEquals("Pilot bearing", winner.getFirst().get("description").asText());
+    assertEquals(120, summary.get("offers").findValue("price").asInt());
+    call(other, get("/sos/"+sos).header("X-Workspace","buyer"), null).andExpect(status().isForbidden());
+    assertEquals(winner, ok(call(buyer,get("/sos/"+sos),null)).get("offers").findValues("reservedPart"));
     call(buyer,get(delivery),null).andExpect(status().isOk()).andExpect(jsonPath("$.simulated").value(true));
     call(supplier,get(delivery),null).andExpect(status().isOk());
     call(other,get(delivery),null).andExpect(status().isForbidden());

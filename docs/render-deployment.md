@@ -4,7 +4,7 @@ Use one Render Static Site, one Docker Free Web Service and one external Neon Fr
 
 **Fastest demo** — Use option A below, then deploy the API, deploy the site, and set the API's allowed origin to the final site URL. Only use synthetic accounts and stock for a public demo. Registration is available to visitors. Do not use the demo for real customer data.
 
-For an existing deployment at `911f8f0`, use the [pre-submission upgrade](pre-submission.md). Apply the additive migration to any pre-integration backup after restoring it and before starting the updated API.
+For an existing deployment at `1d528eb`, follow the [registration contact upgrade](registration-contacts.md) before starting the updated API. Older databases at `911f8f0` also need the [pre-submission upgrade](pre-submission.md) first. Check schema state after restoring any backup and apply only missing migrations.
 
 ## 1. Check costs and create the database
 

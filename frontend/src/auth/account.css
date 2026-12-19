@@ -17,3 +17,17 @@
 .account-brand { color: #155caa; letter-spacing: .04em; }
 .account-form label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 .account-form .input, .account-form .select { width: 100%; font-weight: 400; }
+.account-screen { grid-template-columns: minmax(0, 1fr); }
+.account-form label, .account-form .input { min-width: 0; }
+.account-contacts {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.account-contacts legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.account-contacts legend span { font-weight: 400; color: var(--text-secondary); }
+.account-contacts .field-hint { margin-top: -6px; }

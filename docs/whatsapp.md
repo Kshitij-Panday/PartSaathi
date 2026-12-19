@@ -1,10 +1,12 @@
 # WhatsApp SOS notifications and replies
 
+**Submitted demo** — Live Meta delivery is disabled. The video shows example messages. Supplier notifications and inbound replies are implemented. Buyer quote updates are available in the app. Registration contacts never enroll a recipient.
+
 WhatsApp is optional. Leave `WHATSAPP_ENABLED=false` for normal development. The authenticated Supplier Inbox and Buyer History work independently. No frontend secrets or new browser routes are needed.
 
 ## Verify a supplier before activation
 
-1. Have the supplier sign in to their existing account. Confirm the canonical username, supplier role and seller ID using the authenticated `GET /auth/me` response. Never request their credentials or session cookie.
+1. Have the supplier sign in to their existing account. Check the canonical username, stored supplier role and seller ID using authenticated `GET /auth/me` **without** an `X-Workspace` override. The selected Supplier tab alone cannot establish the stored role. Never request their credentials or session cookie.
 2. Verify control of the intended WhatsApp number outside PartSaathi. Have the authenticated supplier send a fresh one-time challenge from that number to an operator-controlled test conversation. Check the sender and challenge, obtain consent for SOS templates and record the approval securely. The application does not perform an automated ownership challenge.
 3. Supply `WHATSAPP_VERIFIED_SUPPLIERS` as a backend secret containing comma-separated `<sellerId>:<username>:<internationalDigits>` entries. Use 10–15 digits including country code, with no plus or spaces. Each ID, username and phone must be unique. Only provision existing accounts. An invalid entry disables the whole list. The server checks account ID and role at startup and again on use.
 4. Restart to load changes. Remove revoked bindings immediately and restart all replicas. Before reassigning a phone or changing an account binding, disable messaging and let outstanding references expire. Never place the list in Git or a VITE variable.

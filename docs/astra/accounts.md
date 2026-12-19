@@ -1,12 +1,12 @@
 # PartSaathi accounts
 
-Authentication code lives in `backend/src/main/java/sos/auth` and `frontend/src/auth`. The app and API client use one cookie session. The browser interceptor covers Sessions, Access and the inventory, import, SOS, alternative and delivery controllers. Register new protected controllers explicitly and test their authorization. Keep future provider webhooks on separate provider authentication.
+Authentication code lives in `backend/src/main/java/sos/auth` and `frontend/src/auth`. The app and API client use one cookie session. The browser interceptor covers Sessions, Access and the inventory, import, SOS, alternative and delivery controllers. Register new protected controllers explicitly and test their authorization. The WhatsApp webhook uses separate provider authentication. See [architecture](../architecture.md).
 
 ## Try the workflow
 
-Registration accepts optional email and mobile details. Existing PostgreSQL databases require the [contact migration](../registration-contacts.md) before starting the new backend. Memory mode and fresh development schemas need no manual migration.
+Registration accepts optional email and mobile details. Check [contact columns](../registration-contacts.md) on older PostgreSQL databases before upgrading. Memory mode and fresh development schemas need no manual migration.
 
-Start the backend with Java 21 and Maven using `mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=memory`. Run `npm ci` and `npm run dev` from frontend. Use http://localhost:5173 with the backend at http://localhost:8080. Use the same hostname for both. Memory data disappears on restart. For PostgreSQL use a disposable database and the standard Spring datasource settings with the default profile. Startup creates auth_accounts, auth_assignments and auth_reviews. Each ordinary account gets one seller ID for both workspaces. No existing identity is linked or overwritten.
+Start the backend with Java 21 and Maven using `mvn.cmd -f backend/pom.xml spring-boot:run "-Dspring-boot.run.profiles=memory"`. Run `npm ci` and `npm run dev` from frontend. Use http://localhost:5173 with the backend at http://localhost:8080. Use the same hostname for both. Memory data disappears on restart. For PostgreSQL use a disposable database and the standard Spring datasource settings with the default profile. Startup creates auth_accounts, auth_assignments and auth_reviews. Each ordinary account gets one seller ID for both workspaces. No existing identity is linked or overwritten.
 
 1. Use separate browser profiles for different parties. Create a normal account, select Supplier, add a distinctive part such as PUMP-AB with quantity 3, and leave that profile open.
 2. Register a buyer, search for PUMP-AB and raise an SOS. Open Supplier inbox as the supplier, choose Reply for PUMP-AB and send a quote. In the buyer profile, open Request history and select the request to accept the quote. Check the supplier and actual quoted amount on the demo payment screen, then choose **Confirm and Continue to Delivery**. Refresh supplier inventory to see quantity 2.
@@ -14,13 +14,13 @@ Start the backend with Java 21 and Maven using `mvn -f backend/pom.xml spring-bo
 
 ## Verification and deployment limits
 
-Run `mvn -f backend/pom.xml test` and `npm run build` in the respective directories. For the browser test, provide playwright-core on NODE_PATH, CHROMIUM_PATH, DEMO_ORIGIN, DEMO_API (loopback origin of the local API, default http://127.0.0.1:18441) and the test server's TECHNICIAN_INVITE. Run `node frontend/tests/browser/accounts.cjs` against an isolated build with matching VITE_API and FRONTEND_URL. It creates test data.
+From the root run `mvn.cmd -f backend/pom.xml test` and `npm.cmd --prefix frontend run build`. See the [browser walkthrough](../../frontend/tests/browser/README.md). For the browser test, provide playwright-core on NODE_PATH, CHROMIUM_PATH, DEMO_ORIGIN, DEMO_API (loopback origin of the local API, default http://127.0.0.1:18441) and the test server's TECHNICIAN_INVITE. Run `node frontend/tests/browser/accounts.cjs` against an isolated build with matching VITE_API and FRONTEND_URL. It creates test data.
 
 The API uses POST /auth/register, POST /auth/login, GET /auth/me and POST /auth/logout. Include cookies and X-PartSaathi set to 1 on writes. The frontend sends X-Account to detect account changes in other tabs. The X-Workspace header selects one of the workspaces granted by the authenticated session. It never supplies the account ID. Existing buyer and supplier rows retain their default workspace. Technician identities are separate. Each browser tab stores its selected workspace and active request IDs independently. GET and PUT /sos/{id}/technician are owner-only. PUT takes a username, with an empty string for removal.
 
 The prototype uses salted PBKDF2-HMAC-SHA256 with 600,000 iterations and a custom header on writes under an exact-origin CORS policy. See the [OWASP password guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [OWASP CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html). Sessions expire after 30 minutes of inactivity. Active polling counts as activity. Login and registration share a per-process limit of 20 attempts per source IP per minute.
 
-Before deployment, replace the reusable technician invitation with individual expiring invitations, configure TLS and Secure cookies, review rate limits behind proxies, move schema changes into migrations, and verify organization ownership. New accounts use a placeholder distance of zero. Historical demo suppliers cannot sign in. This branch has no password recovery, verified contact method, payments, or message delivery. Use synthetic data for testing.
+The [Render profile](../render-deployment.md) configures TLS and secure cookies. Before expanding beyond the demo, replace reusable invitations with individual expiring invitations, review rate limits behind proxies and verify organization ownership. New accounts use a placeholder distance of zero. Historical demo suppliers cannot sign in. Contacts are unverified. There is no password recovery, payment collection or live messaging in the hosted demo. Use synthetic data.
 
 ## Account lists
 

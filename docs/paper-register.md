@@ -1,5 +1,7 @@
 # Paper Register OCR
 
+This browser feature is available in the [submitted demo](../README.md). Buyer label scanning under **Part & Alternative Search** reads a single identifier for review. It does not create inventory. Neither scan requires the MiniLM service.
+
 Open **Supplier Inventory Workspace → Bulk Inventory Import → Paper Register OCR**. Choose a JPG, PNG or WebP file of up to 10 MB. Rotate in quarter turns, then drag over the table to crop. Include the headings. Use one table per scan. The browser needs localhost or HTTPS for image hashing and network access for the first model load.
 
 1. Select **Read register**. Compare the image with the editable table. Scores are PaddleOCR recognition scores for text regions. They do not measure whether a value landed in the correct column.

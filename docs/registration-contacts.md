@@ -2,7 +2,7 @@
 
 ## Upgrading an existing database
 
-The API at `1d528eb` uses a JDBC account table. Existing databases need [002-registration-contacts.sql](sql/002-registration-contacts.sql) before the new API starts. Fresh development schemas get both columns at table creation. This change has no automatic production migration or new environment variables.
+The [submitted release](../README.md) includes PR #12. This procedure is for older databases only. Schemas at `1d528eb` without contact columns need [002-registration-contacts.sql](sql/002-registration-contacts.sql) before the new API starts. Fresh development schemas get both columns at table creation. This change has no automatic production migration or new environment variables.
 
 1. Obtain owner approval for the database and release window. Keep auto-deploy off. Verify the Neon branch, direct host, role and database, then make a fresh private backup and rehearse the restore using [the backup procedure](pre-submission.md#upgrade-after-approval). Skip the previous delivery migration on already upgraded databases.
 2. Record the account and seller counts. Check the columns and constraints below. If both columns and unique constraints exist with the expected definitions, skip the migration. Stop on partial or unexpected definitions.

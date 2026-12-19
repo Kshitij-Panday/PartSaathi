@@ -2,6 +2,8 @@
 
 [Local setup and troubleshooting](../ai-service/README.md) · [Labelled benchmark](../ai-service/evaluate.py)
 
+The submitted [Render configuration](render-deployment.md#sizing-and-ai-decision) disables the optional model. The demo’s unverified fit example shows rule-based retrieval. Benchmark figures below describe isolated local experiments.
+
 ## Request path
 
 ```text

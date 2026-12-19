@@ -1,5 +1,7 @@
 # PartSaathi local MiniLM ranker
 
+**Local only.** The [submitted Render demo](../docs/render-deployment.md#sizing-and-ai-decision) uses `HYBRID_SEARCH_ENABLED=false`. Both OCR workflows run in the browser independently of this service.
+
 Spring owns inventory, sessions, compatibility, SOS dispatch and reservations. This optional service computes cosine similarity on CPU with a pinned 384-dimensional MiniLM model. It has no database client or supplier credentials. Keep it on the same trusted machine as Spring.
 
 ## Windows setup
@@ -48,13 +50,13 @@ Health reports loading, ready or failed, model, revision and initialization timi
 
 ## Spring and React
 
-From the repository root use your existing secure datasource environment in the Spring window. Check existing processes before starting. Configure the existing backend on its next launch
+From the repository root use the [memory profile or an isolated local database](../docs/setup.md) in the Spring window. Check existing processes before starting. Configure the existing backend on its next launch
 
 ```powershell
 $env:HYBRID_SEARCH_ENABLED = "true"
 $env:HYBRID_SEARCH_URL = "http://127.0.0.1:8001"
 $env:HYBRID_SEARCH_TIMEOUT_MS = "1500"
-mvn -f backend/pom.xml spring-boot:run
+mvn.cmd -f backend/pom.xml spring-boot:run
 ```
 
 Start the existing frontend in its own window with `npm.cmd --prefix frontend run dev`. React only calls Spring. To disable inference set `$env:HYBRID_SEARCH_ENABLED = "false"` and restart Spring. This is also the default. Exact and structured search remain available. No changes to WhatsApp configuration are required.

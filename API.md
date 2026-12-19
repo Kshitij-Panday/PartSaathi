@@ -1,25 +1,64 @@
-# PartSaathi API Reference
+# PartSaathi HTTP API
 
-Base URL (local default): `http://localhost:8080`
+[Architecture](docs/architecture.md) · [Run locally](docs/setup.md) · [React client](frontend/src/services/apiClient.js)
 
-This document describes the exact currently implemented REST API in [SosController.java](./backend/src/main/java/sos/controller/SosController.java), its DTOs, service rules, and [GlobalExceptionHandler.java](./backend/src/main/java/sos/exception/GlobalExceptionHandler.java).
+Local base `http://localhost:8080`. Submitted API `https://partsaathi-api.onrender.com`. Examples use synthetic values for isolated development. Use the session's actual IDs. The delivery controller alone uses the `/api/deliveries` prefix.
 
----
+## Session and workspace contract
+
+- Send `X-PartSaathi: 1` on all application writes, including login, registration and POST search. Send JSON unless uploading multipart files. Browser clients must include credentials and use the configured frontend origin.
+- Preserve the `PARTSAATHI_SESSION` cookie. `X-Workspace` selects a granted workspace. Omitting it selects the account's default. The optional `X-Account` username detects a session replaced by another tab. Neither header grants access.
+- Credentials and sessions stay out of URLs. Never log passwords, invitations or cookies. A 401 can indicate a missing or changed session. A 403 can indicate missing headers, the wrong workspace or a resource outside the account's scope. Authentication responses may have no JSON body.
+- Registration, invitation redemption and login share a per-process limit of 20 attempts per source IP per minute (429). Ordinary registration accepts a username of 3–32 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Passwords must be nonblank and 15–128 characters long.
+
+| Endpoint | Request and result |
+|---|---|
+| `POST /auth/register` | `username` and `password`. Optional `email`, `mobile` and landing `role` (buyer by default or supplier). Starts a session. Invalid contacts return 400, conflicting normalized contacts or username 409. [Normalization](docs/registration-contacts.md#registration-and-privacy) |
+| `POST /auth/login` | Username and password. Successful login replaces the existing session. |
+| `POST /auth/technician-invitations/redeem` | Username, password and `invitation`. Requires the configured private invitation. Ordinary registration cannot create a technician. |
+| `GET /auth/me` | Current user. Like successful registration and login, returns `username`, `role`, `sellerId` and `workspaces`. |
+| `POST /auth/logout` | Invalidates the current session. |
+
+## 1. Create an SOS
+
+`POST /sos` in Buyer accepts `{"text":"Need SKF 6205-2RS"}`. The session supplies the buyer identity. An optional `buyer` must match it. Use the returned `id` for subsequent calls.
+
+## 2. Read requests and feeds
+
+- `GET /sos/{id}` returns the owner's view or a permitted supplier's own offer with zero buyer fee shown. Use `GET /sos/{id}/alternatives` for an assigned technician.
+- `GET /sos/history` in Buyer supports Waiting, Quotes received and Accepted. `GET /sos/inbox` in Supplier supports Needs reply, Quoted, Declined, Accepted and Closed.
+- Both lists accept optional `q` (up to 120 characters), `status` and positive `before`. Pages contain up to 12 `items` with `id`, `part`, `createdAt`, `status` and nullable `price`. Use `next` as the next `before` until null. Listing does not initiate dispatch.
+- `GET /sos/{id}/technician` and `PUT /sos/{id}/technician` are buyer-owner operations. Assign a registered technician with `{"username":"reviewer"}` on an open request. An empty username revokes access. Assignments expire after 24 hours.
+
+## 3. Reply as a dispatched supplier
+
+`POST /sos/{id}/reply` accepts `{"seller":20,"yes":true,"price":670}` where `seller` must match the signed-in supplier. Decline with `{"seller":20,"yes":false,"price":0}`. Only eligible suppliers may respond while open.
+
+## 4. Accept and track
+
+`POST /sos/{id}/accept/{seller}` takes no body. Only the owning buyer can accept an eligible positive offer. On success the winner is fixed and reliability counters update. On a conflict, reload status before attempting any other action. The accepted inventory offer can include `reservedPart` with `number`, `description`, `manufacturer` and `category`. Use the winner's `reply.price` for the quoted amount.
+
+`GET /api/deliveries/order/{id}` uses the SOS ID. Only the owning buyer or winning supplier can read a trip. Expect 200 with simulated progress, 204 when an authorized order has no simulation, or 403 for inaccessible orders. The [payment review](docs/registration-contacts.md#buyer-review) is client navigation. It has no payment or repeat-acceptance endpoint.
+
+### Operational endpoints
+
+- `GET /healthz` is public only under the Render profile. 200 means Spring is accepting requests, 503 means unready. No database query is performed.
+- `GET /webhooks/whatsapp` and `POST /webhooks/whatsapp` use [Meta verification](docs/whatsapp.md) independently of browser sessions. Live messaging is off in the submitted demo.
 
 ## Shared Response Schema (`SosResponse`)
 
-All 4 endpoints return `SosResponse` on `200 OK`:
+Create, status, reply and acceptance return `SosResponse` on success.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | `integer` | Sequential SOS request ID (`1`, `2`, ...) |
+| `id` | `integer` | SOS request ID |
 | `part` | `string` | Parsed uppercase part identifier (e.g. `"6205-2RS"`, `"B-42 BELT"`, or stripped uppercase input) |
 | `accepted` | `integer \| null` | Accepted seller ID, or `null` while the request is open |
 | `seconds` | `integer` (long) | Whole seconds elapsed since request creation |
 | `fee_percent` | `integer` | Buyer platform fee percentage (`2`, `5`, or `8`), serialized as `fee_percent` |
 | `offers` | `array` | Currently unlocked wave offers (`OfferSummaryResponse[]`) |
 
-Each item in `offers`:
+Each offer includes the following fields.
 
 | Field | Type | Description |
 |---|---|---|
@@ -42,14 +81,6 @@ Each item in `offers`:
   - `give = Math.min(1, (helped + 1.0) / (taken + 1))`
   - `credibility = Math.round((0.7 * reliability + 0.3 * give) * 100) / 100.0`
 - **Platform Fee (`fee_percent`):** Computed for the buyer: `credibility >= 0.7` -> `2%`, `>= 0.45` -> `5%`, else `8%`.
-- **Seeded Sample Sellers (`SellerDataSeeder` / `InMemorySellerRepository`):**
-  1. `Factory A` (`factory`, `2` km, stock: `["6205-2RS"]`, initial credibility `0.84`)
-  2. `Dealer B` (`dealer`, `4` km, stock: `["6205-2RS", "B-42 BELT"]`, initial credibility `0.84`)
-  3. `Factory C` (`factory`, `1` km, stock: `["6205-2RS"]`, initial credibility `0.24`, default buyer when `buyer` is omitted -> `fee_percent: 8`)
-  4. `Repair D` (`repair`, `3` km, stock: `[]`, initial credibility `0.79`)
-  5. `Factory E` (`factory`, `6` km, stock: `["6205-ZZ"]`, initial credibility `0.65`)
-
----
 
 ## Input limits
 
@@ -59,288 +90,13 @@ The reply requires an explicit Yes or No decision. A Yes requires a finite posit
 
 ## Error Format
 
-Domain errors are mapped by `GlobalExceptionHandler`:
+Domain errors use `GlobalExceptionHandler`. Session and ownership checks can fail first.
 
 | HTTP Status | Trigger | Response Body |
 |---|---|---|
 | `400 Bad Request` | Missing/invalid query param, malformed JSON, negative quantity/price, invalid category/decision, or invalid import file/selected invalid row | `{"detail": "<message>"}` |
 | `404 Not Found` | Unknown buyer, seller, inventory item, match, import batch, or SOS request ID | `{"detail": "<message>"}` |
 | `409 Conflict` | Blank part text, duplicate `(sellerId, normalizedPartNumber)`, closed request, unapproved/rejected alternative, insufficient stock, duplicate file upload without `acknowledgeDuplicateFile=true`, cancelled/in-flight batch, or invalid acceptance | `{"detail": "<message>"}` |
-| `413 Payload Too Large` | Uploaded CSV/XLSX exceeds max file size (`5 MB`) | `{"detail": "<message>"}` |
-
----
-
-## 1. Create SOS Request
-
-- **Method & URL:** `POST /sos`
-- **Purpose:** Parse part text, match and rank sellers across routes, persist the SOS request in PostgreSQL, and return wave 1 offers.
-- **Required Headers:** `Content-Type: application/json`
-- **Path Parameters:** None
-- **Request Body (`CreateSosRequest`):**
-  - `text` (`string`, required, non-blank)
-  - `buyer` (`integer | null`, optional — defaults to the signed-in buyer when omitted and must match that buyer when supplied)
-- **Validation Rules:**
-  - `text == null || text.isBlank()` -> `409 Conflict` `{"detail":"Enter a part"}`
-  - `buyer` ID does not exist in `SellerRepository` -> `404 Not Found` `{"detail":"Unknown buyer"}`
-
-### Example Request
-```json
-{
-  "text": "need bearing 6205-2RS urgently"
-}
-```
-
-### Example Response (`200 OK`)
-```json
-{
-  "id": 1,
-  "part": "6205-2RS",
-  "accepted": null,
-  "seconds": 0,
-  "fee_percent": 8,
-  "offers": [
-    {
-      "seller": 1,
-      "route": "exact",
-      "km": 2,
-      "name": "Seller 1",
-      "credibility": 0.84,
-      "reply": null
-    },
-    {
-      "seller": 5,
-      "route": "equivalent",
-      "km": 6,
-      "name": "Seller 5",
-      "credibility": 0.65,
-      "reply": null
-    },
-    {
-      "seller": 4,
-      "route": "repair",
-      "km": 3,
-      "name": "Seller 4",
-      "credibility": 0.79,
-      "reply": null
-    }
-  ]
-}
-```
-
-### Error Responses
-- `409 Conflict`: `{"detail":"Enter a part"}`
-- `404 Not Found`: `{"detail":"Unknown buyer"}`
-
-### Windows PowerShell (`curl.exe`)
-```powershell
-curl.exe --% -s -X POST http://localhost:8080/sos -H "Content-Type: application/json" -d "{\"text\":\"need bearing 6205-2RS urgently\"}"
-```
-
----
-
-## 2. Get SOS Request Status
-
-- **Method & URL:** `GET /sos/{id}`
-- **Purpose:** Retrieve current SOS status, elapsed `seconds`, and all offers unlocked by the elapsed wave window.
-- **Required Headers:** None
-- **Path Parameters:**
-  - `id` (`integer`, required) — SOS request ID
-- **Request Body:** None
-
-### Example Response (`200 OK`)
-```json
-{
-  "id": 1,
-  "part": "6205-2RS",
-  "accepted": null,
-  "seconds": 12,
-  "fee_percent": 8,
-  "offers": [
-    {
-      "seller": 1,
-      "route": "exact",
-      "km": 2,
-      "name": "Seller 1",
-      "credibility": 0.84,
-      "reply": null
-    },
-    {
-      "seller": 5,
-      "route": "equivalent",
-      "km": 6,
-      "name": "Seller 5",
-      "credibility": 0.65,
-      "reply": null
-    },
-    {
-      "seller": 4,
-      "route": "repair",
-      "km": 3,
-      "name": "Seller 4",
-      "credibility": 0.79,
-      "reply": null
-    }
-  ]
-}
-```
-
-### Error Responses
-- `404 Not Found`: `{"detail":"Request not found"}`
-
-### Windows PowerShell (`curl.exe`)
-```powershell
-curl.exe -s http://localhost:8080/sos/1
-```
-
----
-
-## 3. Submit Seller Reply
-
-- **Method & URL:** `POST /sos/{id}/reply`
-- **Purpose:** Record or overwrite a pinged seller's `yes`/`no` response and quoted price for an open SOS request.
-- **Required Headers:** `Content-Type: application/json`
-- **Path Parameters:**
-  - `id` (`integer`, required) — SOS request ID
-- **Request Body (`SellerReplyRequest`):**
-  - `seller` (`integer`, required) — ID of a seller already pinged in the active wave(s)
-  - `yes` (`boolean`, required) — `true` if the seller can supply, `false` to decline
-  - `price` (`number`, required for Yes, defaults to zero for No) — Finite positive amount for a Yes reply. A No reply uses zero.
-- **Validation Rules:**
-  - Request `id` does not exist -> `404 Not Found` `{"detail":"Request not found"}`
-  - Request already has `accepted != null`, or `seller` is not in the currently pinged wave slice -> `409 Conflict` `{"detail":"Request closed or seller not pinged"}`
-
-### Example Request (`Yes`)
-```json
-{
-  "seller": 1,
-  "yes": true,
-  "price": 450
-}
-```
-
-### Example Request (`No`)
-```json
-{
-  "seller": 4,
-  "yes": false,
-  "price": 0
-}
-```
-
-### Example Response (`200 OK`)
-```json
-{
-  "id": 1,
-  "part": "6205-2RS",
-  "accepted": null,
-  "seconds": 20,
-  "fee_percent": 8,
-  "offers": [
-    {
-      "seller": 1,
-      "route": "exact",
-      "km": 2,
-      "name": "Seller 1",
-      "credibility": 0.84,
-      "reply": {
-        "yes": true,
-        "price": 450.0
-      }
-    },
-    {
-      "seller": 5,
-      "route": "equivalent",
-      "km": 6,
-      "name": "Seller 5",
-      "credibility": 0.65,
-      "reply": null
-    },
-    {
-      "seller": 4,
-      "route": "repair",
-      "km": 3,
-      "name": "Seller 4",
-      "credibility": 0.79,
-      "reply": null
-    }
-  ]
-}
-```
-
-### Error Responses
-- `404 Not Found`: `{"detail":"Request not found"}`
-- `409 Conflict`: `{"detail":"Request closed or seller not pinged"}`
-
-### Windows PowerShell (`curl.exe`)
-```powershell
-curl.exe --% -s -X POST http://localhost:8080/sos/1/reply -H "Content-Type: application/json" -d "{\"seller\":1,\"yes\":true,\"price\":450}"
-```
-
----
-
-## 4. Accept Seller Offer
-
-- **Method & URL:** `POST /sos/{id}/accept/{seller}`
-- **Purpose:** Accept a seller's `yes` offer, close the request (`accepted = seller`), reveal the accepted seller's real `name`, and update credibility counters (`asked++` for all pinged sellers, `helped++` for the accepted seller, `taken++` for the buyer).
-- **Required Headers:** None
-- **Path Parameters:**
-  - `id` (`integer`, required) — SOS request ID
-  - `seller` (`integer`, required) — Seller ID with an open `yes: true` reply
-- **Request Body:** None
-- **Validation Rules:**
-  - Request `id` does not exist -> `404 Not Found` `{"detail":"Request not found"}`
-  - Request already accepted, or no reply from `seller`, or `reply.yes == false` -> `409 Conflict` `{"detail":"No open offer"}`
-
-### Example Response (`200 OK`)
-```json
-{
-  "id": 1,
-  "part": "6205-2RS",
-  "accepted": 1,
-  "seconds": 20,
-  "fee_percent": 8,
-  "offers": [
-    {
-      "seller": 1,
-      "route": "exact",
-      "km": 2,
-      "name": "Factory A",
-      "credibility": 0.85,
-      "reply": {
-        "yes": true,
-        "price": 450.0
-      }
-    },
-    {
-      "seller": 5,
-      "route": "equivalent",
-      "km": 6,
-      "name": "Seller 5",
-      "credibility": 0.58,
-      "reply": null
-    },
-    {
-      "seller": 4,
-      "route": "repair",
-      "km": 3,
-      "name": "Seller 4",
-      "credibility": 0.75,
-      "reply": null
-    }
-  ]
-}
-```
-
-### Error Responses
-- `404 Not Found`: `{"detail":"Request not found"}`
-- `409 Conflict`: `{"detail":"No open offer"}`
-
-### Windows PowerShell (`curl.exe`)
-```powershell
-curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
-```
-
----
 
 ## 5. Inventory Management APIs (`InventoryController`)
 
@@ -365,7 +121,12 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 - **Status:** `200 OK` → `InventoryItemResponse[]`
 - **Errors:** `404 Not Found` (`"Seller not found"`).
 
-### 5.3 Search Available Inventory
+### 5.3 Search available inventory
+
+The main React search uses `POST /inventory/search` with `{"query":"6205-2RS","manufacturer":"SKF","category":"BEARING"}`. Omit optional filters to broaden retrieval. The response contains `semanticStatus`, `identifiers`, `manufacturer`, `category` and `results`. Inspect classification, approval requirements, evidence and unknown specifications before acting. [Detailed search contract](docs/hybrid-search.md#http-contracts).
+
+The legacy exact lookup remains available.
+
 - **Method & URL:** `GET /inventory/search?partNumber={partNumber}`
 - **Status:** `200 OK` → `InventoryItemResponse[]` (only `active = true` and `quantity > 0`; `sellerName` is masked as `"Seller <sellerId>"`).
 - **Errors:** `400 Bad Request` (blank or missing `partNumber`).
@@ -396,6 +157,8 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 - **Rules:** Excludes `INCOMPATIBLE` entries, inactive inventory, and zero-stock inventory.
 
 ### 6.2 Get SOS Alternative Matches for Technician Review
+
+The buyer, an eligible supplier (own matches only) or the currently assigned technician may inspect matches. A missing or inaccessible request may return 403.
 - **Method & URL:** `GET /sos/{id}/alternatives`
 - **Status:** `200 OK` → `SosAlternativesResponse` (`sosId`, `requestedPart`, `accepted`, `matches[]` with `matchId`, `sellerId`, masked `sellerName` until accepted, `matchedPartNumber`, `manufacturer`, `description`, `specifications`, `classification`, `verificationStatus`, `approvalRequired`, `evidenceReference`, `specificationDifferences`, `requiredChecks`, `technicianDecision`, `decisionNotes`, `decidedAt`, `stockReserved`).
 - **Errors:** `404 Not Found` (`"Request not found"`).
@@ -412,6 +175,8 @@ curl.exe -s -X POST http://localhost:8080/sos/1/accept/1
 ## 7. Bulk Inventory Import APIs (`InventoryImportController`)
 
 > **Supplier access** — All import endpoints require a signed-in supplier. The controller checks the requested seller ID against the session before the import service validates the seller and batch ownership. Uploads use cookies and the X-PartSaathi header like other writes. Let the browser set the multipart boundary. Preview and header-remapping operations never modify `inventory_items`.
+
+The [paper register](docs/paper-register.md) uses the same preview and confirmation endpoints. It submits a generated CSV with reviewed rows and OCR evidence.
 
 ### 7.1 Upload & Preview CSV / Excel (`.xlsx`) Import
 - **Method & URL:** `POST /inventory/import/preview`

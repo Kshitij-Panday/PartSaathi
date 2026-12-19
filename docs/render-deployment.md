@@ -1,8 +1,18 @@
 # PartSaathi on Render Free and Neon Free
 
-Use one Render Static Site, one Docker Free Web Service and one external Neon Free database. Use the private GitHub repo `Kshitij-Panday/PartSaathi` and branch `deployment/render-free` for both Render services. Use the dashboard so you can confirm the free choices, bootstrap the database and copy the actual assigned origins. No Blueprint, Render database, disk, worker, cron job or AI endpoint is needed.
+## Submitted environment
 
-**Fastest demo** — Use option A below, then deploy the API, deploy the site, and set the API's allowed origin to the final site URL. Only use synthetic accounts and stock for a public demo. Registration is available to visitors. Do not use the demo for real customer data.
+[Public frontend](https://partsaathi.onrender.com) · [API readiness](https://partsaathi-api.onrender.com/healthz) · [Design](architecture.md)
+
+The submitted baseline is `deployment/render-free` at `2a40417`. Its frontend uses `VITE_API=https://partsaathi-api.onrender.com` and its API allows `FRONTEND_URL=https://partsaathi.onrender.com`. Keep AI ranking and WhatsApp off. The dashboard steps below describe provisioning a separate environment. **Do not bootstrap, migrate or redeploy the existing submission for documentation edits.**
+
+For an approved future upgrade, record the last compatible API and frontend revisions, back up and rehearse a restore, verify the schema, and apply only missing approved SQL. Deploy the backend first. Verify readiness and authenticated reads before releasing the frontend from the same revision. Retain additive columns on application rollback.
+
+## Provisioning overview
+
+Use one Render Static Site, one Docker Free Web Service and one external Neon Free database. Use the GitHub repo `Kshitij-Panday/PartSaathi` and branch `deployment/render-free` for both Render services. Use the dashboard so you can confirm the free choices, bootstrap the database and copy the actual assigned origins. No Blueprint, Render database, disk, worker, cron job or AI endpoint is needed.
+
+**New independent environment only** — Use option A below, then deploy the API, deploy the site, and set the API's allowed origin to the final site URL. Only use synthetic accounts and stock for a public demo. Registration is available to visitors. Do not use the demo for real customer data.
 
 For an existing deployment at `1d528eb`, follow the [registration contact upgrade](registration-contacts.md) before starting the updated API. Older databases at `911f8f0` also need the [pre-submission upgrade](pre-submission.md) first. Check schema state after restoring any backup and apply only missing migrations.
 
@@ -134,6 +144,8 @@ SELECT (SELECT count(*) FROM sellers) AS sellers,
        (SELECT count(*) FROM auth_reviews) AS reviews;
 ```
 
+Verify `public.sos_requests.delivery_started_at` is nullable `timestamp with time zone`. Verify nullable email and mobile columns and unique constraints using [the contact checks](registration-contacts.md#upgrading-an-existing-database). Table totals alone cannot detect these differences.
+
 A fresh PR #9 schema had 14 public tables, 5 sellers, 5 inventory rows, 2 compatibility rows and no accounts. A restored database should match its own source. Use a dedicated runtime role with schema usage, table read/write and sequence usage privileges where available. Keep schema ownership for migration work. If validation fails, check the database selection, permissions and schema version. Prepare a corrected copy offline. Do not enable schema updates on a live service.
 
 ## 3. Create the API on Render
@@ -189,7 +201,7 @@ Choose **Create Static Site**. Copy the actual HTTPS origin, including any Rende
 
 The browser sends credentials and `X-PartSaathi` on API requests. Spring accepts credentialed CORS from one frontend. Separate `onrender.com` hosts are cross-site under the [public suffix list](https://publicsuffix.org/list/public_suffix_list.dat). The API cookie is host-only, `Secure`, `HttpOnly`, `SameSite=None`, `Path=/` and [partitioned](https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies/Partitioned_cookies). Use a current Edge or Chrome for the demo. Some privacy policies can still reject cookies. Stay on the same top-level site and sign in there. Sessions live in memory, expire after 30 minutes idle and can disappear on sleep, restart or redeploy. Database records persist separately.
 
-## 5. Verify before submission
+## 5. Verify an authorized release
 
 Replace both placeholders. The preflight should return the exact site origin and `Access-Control-Allow-Credentials: true`. A different origin should return 403.
 
@@ -197,11 +209,11 @@ Replace both placeholders. The preflight should return the exact site origin and
 $api = 'https://<api-host>'
 $site = 'https://<site-host>'
 curl.exe -i "$api/healthz"
-curl.exe -i -X OPTIONS "$api/auth/login" -H "Origin: $site" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-partsaathi,x-account'
+curl.exe -i -X OPTIONS "$api/auth/login" -H "Origin: $site" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-partsaathi,x-account,x-workspace'
 curl.exe -i -X OPTIONS "$api/auth/login" -H 'Origin: https://other.invalid' -H 'Access-Control-Request-Method: POST'
 ```
 
-1. Visit the static site. Register a synthetic demo user or sign in. Reload the search tab, check `/auth/me` succeeds, then sign out and back in. A 401 after refresh warrants checking cookie attributes, browser restrictions and both exact origins. Never use wildcard CORS.
+1. Visit the static site. Sign in with an authorized demo account. Use fresh synthetic registration only in an isolated environment. Reload the search tab, check `/auth/me` succeeds, then sign out and back in. A 401 after refresh warrants checking cookie attributes, browser restrictions and both exact origins. Never use wildcard CORS.
 2. With the fresh seed, `6205-2RS` should find exact stock, `6205-ZZ` alternatives remain subject to approval, `6206-2RS` should exclude `6205` stock, and `bearing for industrial machinery` should find inventory. Verify `semanticStatus=DISABLED` in the search response. Check counts again after a redeploy.
 3. Rehearse OCR with a synthetic label. Browser-side PaddleOCR/OpenCV loads large JavaScript and WASM assets and may fetch models from `paddle-model-ecology.bj.bcebos.com` and `cdn.jsdelivr.net`. Test on the presentation network and allow time for downloads. Keep typed search available.
 4. Check Render and Neon usage. Render [Free](https://render.com/docs/free) can sleep after 15 idle minutes. Open the API health URL a couple of minutes before presenting, then sign in and run a real search to wake Neon. Avoid background pings and repeated builds. For rollback redeploy the last known compatible revision of both services. Retain the database and backups. If a restore is needed, restore into a new empty database and verify it before switching the API.

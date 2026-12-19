@@ -40,7 +40,12 @@ class PostgresDeliveryTest {
     sos.replyToRequest(first, seller, true, 125);
     sos.replyToRequest(second, seller, true, 130);
     assertNull(orders.findById(first).orElseThrow().getDeliveryStartedAt());
-    assertEquals(seller, sos.acceptOffer(first, seller).accepted());
+    var result = sos.acceptOffer(first, seller);
+    assertEquals(seller, result.accepted());
+    var winner = result.offers().stream().filter(o -> o.seller() == seller).findFirst().orElseThrow();
+    assertEquals(part, winner.reservedPart().number());
+    assertEquals("Delivery fixture", winner.reservedPart().description());
+    assertEquals(125, winner.reply().price());
     var accepted = orders.findById(first).orElseThrow();
     assertNotNull(simulation.track(accepted, Instant.now()));
     assertEquals(0, inventory.findById(item.id()).orElseThrow().quantity());

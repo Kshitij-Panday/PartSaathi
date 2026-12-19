@@ -67,7 +67,7 @@ export default function AccountGate({ children }) {
       changeUser(result.data);
     } catch (err) {
       setError(err.status === 401 ? "Incorrect username or password."
-        : err.status === 403 ? "Check your technician invitation."
+        : err.status === 403 ? "This request is not allowed. Refresh and try again."
         : err.status === 429 ? "Too many attempts. Try again in a minute." : err.message);
     } finally {
       setBusy(false);
@@ -100,6 +100,20 @@ export default function AccountGate({ children }) {
         <label>Username
           <input required className="input" name="username" autoComplete="username" minLength={3} maxLength={32} />
         </label>
+        {register && (
+          <fieldset className="account-contacts">
+            <legend>Contact details <span>(optional)</span></legend>
+            <label>Email address
+              <input className="input" type="email" name="email" autoComplete="email"
+                maxLength={254} placeholder="name@example.com" />
+            </label>
+            <label>Mobile number
+              <input className="input" type="tel" name="mobile" autoComplete="tel"
+                maxLength={32} placeholder="+91 98765 43210" aria-describedby="mobile-help" />
+            </label>
+            <p id="mobile-help" className="field-hint">Include + and the country code. Use 8–15 digits in total.</p>
+          </fieldset>
+        )}
         <label>Password
           <input required className="input" name="password" type="password"
             autoComplete={register ? "new-password" : "current-password"}

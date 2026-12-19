@@ -4,10 +4,12 @@ Authentication code lives in `backend/src/main/java/sos/auth` and `frontend/src/
 
 ## Try the workflow
 
+Registration accepts optional email and mobile details. Existing PostgreSQL databases require the [contact migration](../registration-contacts.md) before starting the new backend. Memory mode and fresh development schemas need no manual migration.
+
 Start the backend with Java 21 and Maven using `mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=memory`. Run `npm ci` and `npm run dev` from frontend. Use http://localhost:5173 with the backend at http://localhost:8080. Use the same hostname for both. Memory data disappears on restart. For PostgreSQL use a disposable database and the standard Spring datasource settings with the default profile. Startup creates auth_accounts, auth_assignments and auth_reviews. Each ordinary account gets one seller ID for both workspaces. No existing identity is linked or overwritten.
 
 1. Use separate browser profiles for different parties. Create a normal account, select Supplier, add a distinctive part such as PUMP-AB with quantity 3, and leave that profile open.
-2. Register a buyer, search for PUMP-AB and raise an SOS. Open Supplier inbox as the supplier, choose Reply for PUMP-AB and send a quote. In the buyer profile, open Request history and select the request to accept the quote. Refresh supplier inventory to see quantity 2.
+2. Register a buyer, search for PUMP-AB and raise an SOS. Open Supplier inbox as the supplier, choose Reply for PUMP-AB and send a quote. In the buyer profile, open Request history and select the request to accept the quote. Check the supplier and actual quoted amount on the demo payment screen, then choose **Confirm and Continue to Delivery**. Refresh supplier inventory to see quantity 2.
 3. For substitute review, set TECHNICIAN_INVITE to a random secret of at least 24 characters before starting the backend. With no key, technician registration is disabled. Provision the technician using an authorized client via POST /auth/technician-invitations/redeem with username, password and invitation in the JSON body, plus the X-PartSaathi header. Keep the secret out of URLs, logs and client builds. The normal registration endpoint rejects technician creation even with an invitation. Sign in using the standard login page. Raise a buyer SOS for 6205-2RS. Enter the technician username in Substitute review and assign. The technician enters that SOS number in Part & Alternative Search and reviews the proposed 6205-ZZ. The buyer can remove access. Removal blocks subsequent reads and decisions. It does not undo a previously recorded decision.
 
 ## Verification and deployment limits

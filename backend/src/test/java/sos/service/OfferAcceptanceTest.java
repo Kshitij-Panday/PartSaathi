@@ -111,7 +111,9 @@ class OfferAcceptanceTest {
   void repairNeedsNoStock() {
     int request = sos.createRequest("REPAIR-ONLY", 3).id();
     sos.replyToRequest(request, 4, true, 50);
-    assertEquals(4, sos.acceptOffer(request, 4).accepted());
+    var result = sos.acceptOffer(request, 4);
+    assertEquals(4, result.accepted());
+    assertTrue(result.offers().stream().allMatch(o -> o.reservedPart() == null));
     assertFalse(matches.findByRequestIdAndSellerId(request, 4).orElseThrow().stockReserved());
   }
 }

@@ -22,6 +22,7 @@ class AccountStore {
   private final JdbcTemplate db;
   private final TransactionTemplate transactions;
   private final Map<String, Account> accounts = new ConcurrentHashMap<>();
+  private final Map<String, RegistrationContact> contacts = new HashMap<>();
   private final Map<Integer, Assignment> assignments = new ConcurrentHashMap<>();
   private final List<Review> reviews = new ArrayList<>();
 
@@ -33,9 +34,9 @@ class AccountStore {
     transactions = tx.getIfAvailable();
     if (db != null) {
       Objects.requireNonNull(transactions);
+      // These JDBC-only tables are outside Hibernate's schema validation.
       if (!initializeTables) {
-        // These JDBC-only tables are outside Hibernate's schema validation.
-        db.execute("select username, role, seller_id, password_hash from auth_accounts where false");
+        validateAccounts();
         db.execute("select request_id, technician, assigned_by, expires_at from auth_assignments where false");
         db.execute("select request_id, match_id, technician, decision, decided_at from auth_reviews where false");
         return;
@@ -43,8 +44,11 @@ class AccountStore {
       db.execute("""
           create table if not exists auth_accounts (
             username varchar(32) primary key, role varchar(16) not null,
-            seller_id integer unique, password_hash varchar(128) not null)
+            seller_id integer unique, password_hash varchar(128) not null,
+            email varchar(254) unique, mobile varchar(16) unique)
           """);
+      // Existing PostgreSQL installations must apply the reviewed additive migration first.
+      validateAccounts();
       db.execute("""
           create table if not exists auth_assignments (
             request_id integer primary key, technician varchar(32) not null,
@@ -58,6 +62,10 @@ class AccountStore {
     }
   }
 
+  private void validateAccounts() {
+    db.execute("select username, role, seller_id, password_hash, email, mobile from auth_accounts where false");
+  }
+
   synchronized <T> T atomic(Supplier<T> action) {
     return db == null ? action.get() : transactions.execute(status -> action.get());
   }
@@ -69,9 +77,14 @@ class AccountStore {
         .stream().findFirst().orElse(null);
   }
 
-  Account register(String name, String role, String hash) {
+  Account register(String name, String role, String hash, RegistrationContact contact) {
     return atomic(() -> {
       if (find(name) != null) throw new IllegalStateException("Username unavailable");
+      if (db == null && contacts.values().stream().anyMatch(c ->
+          (contact.email() != null && contact.email().equals(c.email()))
+              || (contact.mobile() != null && contact.mobile().equals(c.mobile())))) {
+        throw new IllegalStateException("Email or mobile number unavailable. Check your details or sign in.");
+      }
       int id = 0;
       if (!role.equals("technician")) {
         int next = db == null ? sellers.findAll().stream().mapToInt(Seller::getId).max().orElse(0)+1 : 0;
@@ -79,9 +92,16 @@ class AccountStore {
             role.equals("supplier") ? "dealer" : "factory", 0, 0, 0, 0)).getId();
       }
       Account account = new Account(name, role, id, hash);
-      if (db == null) accounts.put(name, account);
-      else db.update("insert into auth_accounts(username,role,seller_id,password_hash) values(?,?,?,?)",
-          name, role, id == 0 ? null : id, hash);
+      if (db == null) {
+        contacts.put(name, contact);
+        accounts.put(name, account);
+      } else if (db.update("""
+          insert into auth_accounts(username,role,seller_id,password_hash,email,mobile)
+          values(?,?,?,?,?,?) on conflict do nothing
+          """, name, role, id == 0 ? null : id, hash, contact.email(), contact.mobile()) != 1) {
+        // Roll back the seller insert too. Never echo a conflicting contact value.
+        throw new IllegalStateException("Email or mobile number unavailable. Check your details or sign in.");
+      }
       return account;
     });
   }
